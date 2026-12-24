@@ -1,0 +1,41 @@
+DC = docker compose -f deploy/docker-compose.dev.yml
+APP = $(DC) exec -T app
+
+.PHONY: install up down sh test pint pint-check stan check artisan composer
+
+# First run only: `up` needs the packages, and Horizon needs the app key when it starts.
+install:
+	test -f backend/.env || cp backend/.env.example backend/.env
+	$(DC) build app
+	$(DC) run --rm --no-deps -T app composer install
+	grep -q '^APP_KEY=.' backend/.env || $(DC) run --rm --no-deps -T app php artisan key:generate
+
+up:
+	$(DC) up -d --build --wait
+
+down:
+	$(DC) down
+
+sh:
+	$(DC) exec app bash
+
+test:
+	$(APP) php artisan test $(if $(FILTER),--filter='$(FILTER)',)
+
+pint:
+	$(APP) ./vendor/bin/pint
+
+pint-check:
+	$(APP) ./vendor/bin/pint --test
+
+stan:
+	$(APP) ./vendor/bin/phpstan analyse --memory-limit=1G
+
+# There is no CI: run this before every pull request.
+check: pint-check stan test
+
+artisan:
+	$(APP) php artisan $(ARGS)
+
+composer:
+	$(APP) composer $(ARGS)

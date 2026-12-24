@@ -1,0 +1,14 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 6
+    paths:
+        - app
+    # Casts and DTOs keep runtime type checks that PHPDoc alone can't guarantee.
+    treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        # First used in Task 8 (Customer). PHPStan then reports this entry as unmatched: remove it.
+        -
+            identifier: trait.unused
+            path: app/Domain/Shared/HasReference.php
