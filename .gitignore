@@ -1,0 +1,21 @@
+backend/vendor/
+backend/node_modules/
+backend/storage/*.key
+.phpunit.cache
+.superpowers/
+.DS_Store
+
+# This repository is public: keep secrets and real data out of it.
+# The specification and plans live in their own private repository.
+/docs/
+.env
+.env.*
+!.env.example
+*.pem
+*.dump
+*.sql
+!deploy/postgres/init/*.sql
+*.csv
+*.ods
+*.xls
+*.xlsx
