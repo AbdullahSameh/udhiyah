@@ -50,7 +50,8 @@ it('leaves dates and enums in the context alone', function () use ($record) {
 it('redacts secrets inside text', function (string $text, string $secret) use ($record) {
     expect((new RedactSensitiveData)($record($text))->message)->toContain('[redacted]')->not->toContain($secret);
 })->with([
-    ['GET https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw/getMe', 'AAHdqTcv'],
+    // Built here, so that secret scanners don't take it for a real bot token.
+    ['GET https://api.telegram.org/bot123456789:'.str_repeat('x', 35).'/getMe', 'xxxx'],
     ['Authorization: Bearer eyJhbGciOi.abc', 'eyJhbGciOi'],
     ['login?password=hunter22&x=1', 'hunter22'],
     ['{"api_key":"sk-abcdef"}', 'sk-abcdef'],
