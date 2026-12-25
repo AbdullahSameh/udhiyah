@@ -8,7 +8,7 @@ final class InvalidValue extends UserFacingException
 {
     private string $errorCode = 'invalid_money';
 
-    /** @var array<string, string> */
+    /** @var array<string, string|int> */
     private array $context = [];
 
     public static function money(string $value): self
@@ -26,9 +26,19 @@ final class InvalidValue extends UserFacingException
         return self::make('invalid_weight', ['value' => $value]);
     }
 
+    public static function count(int $value, int $max): self
+    {
+        return self::make('invalid_count', ['value' => $value, 'max' => $max]);
+    }
+
     public static function blank(string $field): self
     {
         return self::make('blank_value', ['field' => $field]);
+    }
+
+    public static function tooLong(string $field, int $max): self
+    {
+        return self::make('text_too_long', ['field' => $field, 'max' => $max]);
     }
 
     public function errorCode(): string
@@ -41,7 +51,7 @@ final class InvalidValue extends UserFacingException
         return $this->context;
     }
 
-    /** @param array<string, string> $context */
+    /** @param array<string, string|int> $context */
     private static function make(string $code, array $context): self
     {
         $e = new self($code);
