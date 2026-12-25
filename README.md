@@ -34,4 +34,11 @@ The panel is at http://127.0.0.1:8100/admin. To use another port, run `APP_PORT=
 | `make composer ARGS="..."` | Run Composer. |
 | `make sh` | Open a shell in the app container. |
 
+Two Artisan commands about money:
+
+| Command | What it does |
+|---|---|
+| `make artisan ARGS="app:check-finances"` | Check that all recorded money adds up. It changes nothing, and it also runs every night at 03:00 Cairo time. A problem ends with exit code 1 and a critical log entry. |
+| `make artisan ARGS="app:demo-season"` | Fill a new season (2030, or `--year=2031`) with invented data to try the panel. Money records can't be deleted, so use it only on a database you can throw away. It refuses to run in production. |
+
 Tests run only on the PostgreSQL database `udhiyah_test`. They refuse to start on any database whose name doesn't end in `_test`, and they can't reach the network.

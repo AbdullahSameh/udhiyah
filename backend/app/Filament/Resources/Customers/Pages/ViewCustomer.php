@@ -6,6 +6,7 @@ namespace App\Filament\Resources\Customers\Pages;
 
 use App\Filament\Resources\Customers\Actions\CustomerActions;
 use App\Filament\Resources\Customers\CustomerResource;
+use App\Filament\Resources\Transactions\Widgets\RelatedTransactions;
 use App\Filament\Support\RefreshesTogether;
 use Filament\Resources\Pages\ViewRecord;
 
@@ -18,5 +19,10 @@ class ViewCustomer extends ViewRecord
     protected function getHeaderActions(): array
     {
         return CustomerActions::all();
+    }
+
+    protected function getFooterWidgets(): array
+    {
+        return [RelatedTransactions::class];
     }
 }

@@ -8,12 +8,14 @@ use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonPriceField;
 use App\Domain\Seasons\SeasonService;
 use App\Domain\Shared\ActorContext;
+use App\Filament\Resources\Seasons\Schemas\SeasonForm;
 use App\Filament\Support\DomainAction;
 use App\Filament\Support\Fields;
 use App\Filament\Support\ImpactLines;
 use App\Filament\Support\Show;
 use App\Support\Money;
 use Filament\Actions\Action;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Utilities\Get;
 
 /** The selling price and the slaughtering fee are two separate values, each with its own button (D-14). */
@@ -36,12 +38,30 @@ class SeasonActions
                 ->label(__('Close season'))
                 ->color('danger')
                 ->modalDescription(__('Nothing in this season can be changed until someone reopens it.'))
-                ->schema([Fields::reason()])
+                ->schema([
+                    TextEntry::make('review')->label(__('Not complete yet'))
+                        ->state(fn (Season $record): array => ImpactLines::review(app(SeasonService::class)->review($record)))
+                        ->placeholder(__('Nothing is open.'))
+                        ->bulleted(),
+                    Fields::reason(),
+                ])
                 ->visible(fn (Season $record): bool => $record->isOpen()),
             DomainAction::make('reopenSeason', fn (ActorContext $actor, array $data, Season $record) => app(SeasonService::class)->reopen($actor, $record, $data['reason']))
                 ->label(__('Reopen season'))
                 ->schema([Fields::reason()])
                 ->visible(fn (Season $record): bool => ! $record->isOpen()),
+            DomainAction::make('editDetails', fn (ActorContext $actor, array $data, Season $record) => app(SeasonService::class)->updateDetails(
+                $actor, $record, $data['name'], Fields::toDate($data['starts_on'] ?? null), Fields::toDate($data['ends_on'] ?? null), (int) $data['version'],
+            ))
+                ->label(__('Edit details'))->color('gray')
+                ->fillForm(fn (Season $record): array => [
+                    'version' => $record->version,
+                    'name' => $record->name,
+                    'starts_on' => $record->starts_on?->toDateString(),
+                    'ends_on' => $record->ends_on?->toDateString(),
+                ])
+                ->schema([Fields::version(), SeasonForm::name(), ...SeasonForm::dates()])
+                ->visible(fn (Season $record): bool => $record->isOpen()),
         ];
     }
 

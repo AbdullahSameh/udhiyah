@@ -10,6 +10,9 @@ use App\Domain\Farms\FarmService;
 use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonStatus;
 use App\Domain\Shared\ActorContext;
+use App\Filament\Resources\Farms\Schemas\FarmForm;
+use App\Filament\Resources\Transactions\Actions\TransactionActions;
+use App\Filament\Resources\Transactions\Schemas\TransactionForm;
 use App\Filament\Support\DomainAction;
 use App\Filament\Support\Fields;
 use App\Filament\Support\ImpactLines;
@@ -28,7 +31,22 @@ class FarmActions
     /** @return list<Action> */
     public static function all(): array
     {
-        return [self::setSeasonPrice(), self::clearSeasonPrice()];
+        return [
+            TransactionActions::farmPayment()->fillForm(fn (Farm $record): array => TransactionForm::filled(['farm_id' => $record->id])),
+            self::setSeasonPrice(),
+            self::clearSeasonPrice(),
+            DomainAction::make('editDetails', fn (ActorContext $actor, array $data, Farm $record) => app(FarmService::class)
+                ->updateFarm($actor, $record, $data['name'], $data['location'] ?? null, $data['notes'] ?? null))
+                ->label(__('Edit details'))->color('gray')
+                ->fillForm(fn (Farm $record): array => ['name' => $record->name, 'location' => $record->location, 'notes' => $record->notes])
+                ->schema(FarmForm::details()),
+            DomainAction::make('editOwner', fn (ActorContext $actor, array $data, Farm $record) => app(FarmService::class)
+                ->updateOwner($actor, $record->owner, $data['name'], $data['phone'] ?? null, $data['notes'] ?? null))
+                ->label(__('Edit the owner'))->color('gray')
+                ->modalDescription(__('An owner can have several farms. The change shows on all of them.'))
+                ->fillForm(fn (Farm $record): array => ['name' => $record->owner->name, 'phone' => $record->owner->phone, 'notes' => $record->owner->notes])
+                ->schema(FarmForm::owner()),
+        ];
     }
 
     private static function setSeasonPrice(): Action

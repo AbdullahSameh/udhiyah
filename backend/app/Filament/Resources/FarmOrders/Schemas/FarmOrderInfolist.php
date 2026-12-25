@@ -7,6 +7,7 @@ namespace App\Filament\Resources\FarmOrders\Schemas;
 use App\Domain\Farms\FarmOrder;
 use App\Domain\Farms\FarmService;
 use App\Domain\Pricing\ChargeCalculator;
+use App\Filament\Support\BalanceLines;
 use App\Filament\Support\Show;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -30,6 +31,7 @@ class FarmOrderInfolist
                     ->state(fn (FarmOrder $record): string => Show::money(app(ChargeCalculator::class)->farmOrderWeighedValue($record))),
                 TextEntry::make('payable')->label(__('Total for the farm'))
                     ->state(fn (FarmOrder $record): string => Show::charge(app(ChargeCalculator::class)->farmOrderPayable($record))),
+                ...BalanceLines::farmOrder(),
                 TextEntry::make('notes')->label(__('Notes'))->placeholder('—')->columnSpanFull(),
             ]),
         ]);

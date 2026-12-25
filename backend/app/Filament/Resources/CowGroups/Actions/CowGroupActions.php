@@ -60,6 +60,12 @@ class CowGroupActions
                 ->label(__('Reopen group'))
                 ->schema([Fields::reason()])
                 ->visible(fn (CowGroup $record): bool => ! $record->isOpen() && $record->season->isOpen()),
+            DomainAction::make('editDetails', fn (ActorContext $actor, array $data, CowGroup $record) => app(GroupAllocationService::class)
+                ->updateNotes($actor, $record, $data['notes'] ?? null, (int) $data['version']))
+                ->label(__('Edit details'))->color('gray')
+                ->fillForm(fn (CowGroup $record): array => ['version' => $record->version, 'notes' => $record->notes])
+                ->schema([Fields::version(), Fields::notes()])
+                ->visible(fn (CowGroup $record): bool => $record->season->isOpen()),
         ];
     }
 

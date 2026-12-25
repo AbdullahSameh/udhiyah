@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace App\Domain\Seasons;
 
 use App\Domain\Audit\AuditService;
+use App\Domain\Farms\FarmOrder;
+use App\Domain\Farms\FarmSeasonPrice;
+use App\Domain\Finance\BalanceService;
+use App\Domain\Finance\CustomerSummary;
+use App\Domain\Finance\FarmSummary;
+use App\Domain\Finance\ReservationBalance;
 use App\Domain\Pricing\ChargeCalculator;
 use App\Domain\Pricing\PricingOverrides;
 use App\Domain\Pricing\ReservationChargeDelta;
 use App\Domain\Reservations\Reservation;
 use App\Domain\Reservations\ReservationStatus;
 use App\Domain\Shared\ActorContext;
+use App\Domain\Shared\DetailsEditor;
 use App\Domain\Shared\Exceptions\StaleVersion;
 use App\Domain\Shared\Reason;
 use App\Domain\Shared\Transactions;
@@ -21,7 +28,7 @@ use Carbon\CarbonImmutable;
 
 final readonly class SeasonService
 {
-    public function __construct(private AuditService $audit, private ChargeCalculator $calculator) {}
+    public function __construct(private AuditService $audit, private ChargeCalculator $calculator, private BalanceService $balances, private DetailsEditor $details) {}
 
     /** The first season becomes the current one. */
     public function create(
@@ -48,6 +55,21 @@ final readonly class SeasonService
 
             return $season->refresh();
         });
+    }
+
+    /** The year stays: references and reports of the season are known by it. */
+    public function updateDetails(
+        ActorContext $actor,
+        Season $season,
+        string $name,
+        ?CarbonImmutable $startsOn,
+        ?CarbonImmutable $endsOn,
+        int $expectedVersion,
+    ): Season {
+        $actor->assertActive();
+        $values = ['name' => Text::required($name, 'name', 100), 'starts_on' => $startsOn, 'ends_on' => $endsOn];
+
+        return Transactions::run(fn (): Season => $this->details->save($actor, 'season', SeasonGuard::lockOpenForUpdate($season->id), $values, $expectedVersion));
     }
 
     public function current(): ?Season
@@ -96,6 +118,33 @@ final readonly class SeasonService
     public function previewSlaughterFeeChange(Season $season, ?Money $feePerCow): PriceChangeImpact
     {
         return $this->impact($season, SeasonPriceField::SlaughterFee, $feePerCow);
+    }
+
+    /** What is still open in the season. It informs whoever closes it and never stops them (D-30). */
+    public function review(Season $season): SeasonReview
+    {
+        $reservations = Reservation::query()->where('season_id', $season->id)->with(ChargeCalculator::RESERVATION_RELATIONS)->orderBy('id')->get();
+        $orders = FarmOrder::query()->where('season_id', $season->id)->with('registeredCows')->orderBy('id')->get();
+        // The totals of one customer or farm, taken over all of them.
+        $customers = new CustomerSummary($this->balances->reservations($reservations), Money::sum($this->balances->customerCredits($season->id)));
+        $farms = new FarmSummary($this->balances->farmOrders($orders), Money::sum($this->balances->farmsUnallocated($season->id)));
+        $owing = array_filter($customers->reservations, fn (ReservationBalance $b) => $b->remaining()?->isZero() === false);
+
+        return new SeasonReview(
+            reservationsNotFinal: $customers->notFinalCount(),
+            customersOwing: count(array_unique(array_map(fn (ReservationBalance $b) => $b->reservation->customer_id, $owing))),
+            customerRemaining: $customers->remaining(),
+            customerOverpaid: $customers->overpaid(),
+            customerCredit: $customers->unallocatedCredit->plus($customers->creditOnCancelled()),
+            ordersNotFinal: $farms->notFinalCount(),
+            farmRemaining: $farms->remaining(),
+            farmOverpaid: $farms->overpaid(),
+            farmUnallocated: $farms->unallocated,
+            sellingPriceMissing: $season->selling_price_per_kg === null,
+            slaughterFeeMissing: $season->slaughter_fee_per_cow === null,
+            farmPricesMissing: FarmSeasonPrice::query()->where('season_id', $season->id)->whereNull('purchase_price_per_kg')
+                ->whereIn('farm_id', $orders->filter(fn (FarmOrder $o) => $o->agreed_count > 0)->pluck('farm_id'))->count(),
+        );
     }
 
     public function close(ActorContext $actor, Season $season, string $reason): Season
@@ -207,10 +256,13 @@ final readonly class SeasonService
             ->orderBy('id')
             ->get();
 
+        $paid = $this->balances->netPaidByReservation(array_values($reservations->map(fn (Reservation $r) => $r->id)->all()));
+
         return new PriceChangeImpact(array_values($reservations->map(fn (Reservation $r) => new ReservationChargeDelta(
             $r->id,
             $this->calculator->reservationCharge($r),
             $this->calculator->reservationCharge($r, $overrides),
+            $paid[$r->id],
         ))->all()));
     }
 }

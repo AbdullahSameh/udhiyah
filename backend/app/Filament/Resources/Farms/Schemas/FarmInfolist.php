@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Farms\Schemas;
 
+use App\Filament\Support\BalanceLines;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -20,6 +21,7 @@ class FarmInfolist
                 TextEntry::make('location')->label(__('Location'))->placeholder('—'),
                 TextEntry::make('notes')->label(__('Notes'))->placeholder('—')->columnSpan(2),
             ]),
+            BalanceLines::farm(),
         ]);
     }
 }

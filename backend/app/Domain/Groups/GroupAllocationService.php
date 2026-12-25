@@ -19,6 +19,7 @@ use App\Domain\Reservations\Reservation;
 use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonGuard;
 use App\Domain\Shared\ActorContext;
+use App\Domain\Shared\DetailsEditor;
 use App\Domain\Shared\Exceptions\SeasonMismatch;
 use App\Domain\Shared\Exceptions\StaleVersion;
 use App\Domain\Shared\Reason;
@@ -35,7 +36,7 @@ final readonly class GroupAllocationService
 {
     public const int MAX_PARTICIPANTS = 7;
 
-    public function __construct(private AuditService $audit) {}
+    public function __construct(private AuditService $audit, private DetailsEditor $details) {}
 
     public function createGroup(ActorContext $actor, Season $season, ?string $notes = null): CowGroup
     {
@@ -188,6 +189,19 @@ final readonly class GroupAllocationService
         });
     }
 
+    /** Also of a closed group. */
+    public function updateNotes(ActorContext $actor, CowGroup $group, ?string $notes, int $expectedVersion): CowGroup
+    {
+        $actor->assertActive();
+        $values = ['notes' => Text::optional($notes, 'notes', Text::MAX_NOTES)];
+
+        return Transactions::run(function () use ($actor, $group, $values, $expectedVersion): CowGroup {
+            SeasonGuard::lockOpen($group->season_id);
+
+            return $this->details->save($actor, 'group', $this->lockGroups($group->id)->sole(), $values, $expectedVersion);
+        });
+    }
+
     public function closeGroup(ActorContext $actor, CowGroup $group, string $reason): CowGroup
     {
         $actor->assertActive();
@@ -232,11 +246,7 @@ final readonly class GroupAllocationService
             participants: $participants,
             allocatedUnits: $units,
             availableUnits: ShareFraction::TOTAL_UNITS - $units,
-            fill: match (true) {
-                $participants === 0 => GroupFill::Empty,
-                $units === ShareFraction::TOTAL_UNITS, $participants === self::MAX_PARTICIPANTS => GroupFill::Full,
-                default => GroupFill::Partial,
-            },
+            fill: GroupFill::of($participants, $units),
             hasCow: $group->activeCow()->exists(),
             status: $group->status,
         );

@@ -40,6 +40,15 @@ return [
             'report' => false,
         ],
 
+        // Payment receipts: no public URL, only the signed route in routes/web.php.
+        'receipts' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/receipts'),
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

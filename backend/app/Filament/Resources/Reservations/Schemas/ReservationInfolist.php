@@ -7,6 +7,7 @@ namespace App\Filament\Resources\Reservations\Schemas;
 use App\Domain\Pricing\ChargeCalculator;
 use App\Domain\Pricing\ReservationCharge;
 use App\Domain\Reservations\Reservation;
+use App\Filament\Support\BalanceLines;
 use App\Filament\Support\Show;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -35,6 +36,7 @@ class ReservationInfolist
                 TextEntry::make('cow_share')->label(__('Cow share'))->state(fn (Reservation $record): string => Show::charge(self::chargeOf($record)->cowShare)),
                 TextEntry::make('slaughter_fee')->label(__('Slaughtering fee'))->state(fn (Reservation $record): string => Show::charge(self::chargeOf($record)->slaughterFee)),
                 TextEntry::make('total')->label(__('Total'))->state(fn (Reservation $record): string => Show::charge(self::chargeOf($record)->total())),
+                ...BalanceLines::reservation(),
             ]),
         ]);
     }

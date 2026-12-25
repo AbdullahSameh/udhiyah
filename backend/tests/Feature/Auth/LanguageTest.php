@@ -26,6 +26,14 @@ it('offers the other language in the user menu', function () {
     $this->actingAs(User::factory()->create(['locale' => 'en']))->get('/admin')->assertSee('العربية');
 });
 
+it('shows the headings of the side menu in the language of the user, in the same order', function (string $locale, array $headings, array $others) {
+    $this->actingAs(User::factory()->create(['locale' => $locale]))->get('/admin')
+        ->assertSeeTextInOrder($headings)->assertDontSeeText($others[0])->assertDontSeeText($others[1]);
+})->with([
+    'Arabic' => ['ar', ['الأموال', 'التقارير'], ['Money', 'Reports']],
+    'English' => ['en', ['Money', 'Reports'], ['الأموال', 'التقارير']],
+]);
+
 it('asks a guest to sign in before changing the language', function () {
     $this->post('/locale', ['locale' => 'en'])->assertRedirect('/admin/login');
 });

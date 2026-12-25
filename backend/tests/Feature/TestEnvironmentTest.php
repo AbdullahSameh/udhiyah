@@ -18,6 +18,10 @@ it('talks to the database in UTC', function () {
     expect(DB::selectOne('show timezone')->TimeZone)->toBe('UTC');
 });
 
+it('accepts files the size of a phone photo (Review Focus 4)', function () {
+    expect(ini_get('upload_max_filesize'))->toBe('12M')->and(ini_get('post_max_size'))->toBe('14M');
+});
+
 it('forbids destructive database commands in production', function () {
     app()->detectEnvironment(fn () => 'production');
 

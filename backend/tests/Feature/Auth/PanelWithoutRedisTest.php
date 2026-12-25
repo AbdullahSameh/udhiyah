@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Domain\Finance\FinancialTransaction;
+use App\Filament\Resources\Transactions\Pages\ListTransactions;
 use App\Models\User;
 use Filament\Auth\Pages\Login;
 use Livewire\Livewire;
@@ -27,4 +29,14 @@ it('still signs users in', function () {
     $user = User::factory()->create(['password' => 'correct-horse-battery']);
     Livewire::test(Login::class)->fillForm(['email' => $user->email, 'password' => 'correct-horse-battery'])->call('authenticate')->assertHasNoFormErrors();
     $this->assertAuthenticatedAs($user);
+});
+
+it('records a payment', function () {
+    season();
+    $this->actingAs(user());
+    Livewire::test(ListTransactions::class)
+        ->callAction('recordCustomerPayment', data: ['customer_id' => customer()->id, 'amount' => '5,000', 'account_id' => account()->id, 'method' => 'cash'])
+        ->assertHasNoActionErrors()->assertNotified(__('Saved'));
+
+    expect(FinancialTransaction::sole()->amount->piasters)->toBe(500_000);
 });

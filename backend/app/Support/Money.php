@@ -59,6 +59,28 @@ final readonly class Money
         return new self($this->piasters - $other->piasters);
     }
 
+    public function negated(): self
+    {
+        return new self(-$this->piasters);
+    }
+
+    /** Itself, or 0 when it is negative. */
+    public function positivePart(): self
+    {
+        return new self(max($this->piasters, 0));
+    }
+
+    /** @param iterable<self> $amounts */
+    public static function sum(iterable $amounts): self
+    {
+        $total = 0;
+        foreach ($amounts as $amount) {
+            $total += $amount->piasters;
+        }
+
+        return new self($total);
+    }
+
     public function isZero(): bool
     {
         return $this->piasters === 0;
@@ -72,6 +94,11 @@ final readonly class Money
     public function equals(self $other): bool
     {
         return $this->piasters === $other->piasters;
+    }
+
+    public function exceeds(self $other): bool
+    {
+        return $this->piasters > $other->piasters;
     }
 
     /** "22,500", "19.50", "-100": piasters are shown only when there are any. */

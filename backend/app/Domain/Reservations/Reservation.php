@@ -8,6 +8,8 @@ use App\Domain\Customers\Customer;
 use App\Domain\Groups\GroupMember;
 use App\Domain\Seasons\Season;
 use App\Domain\Shared\HasReference;
+use App\Support\Casts\MoneyCast;
+use App\Support\Money;
 use App\Support\ShareFraction;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
@@ -31,6 +33,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int|null $cancelled_by_user_id
  * @property string|null $cancel_reason
  * @property string|null $notes
+ * @property Money $kept_amount what the business keeps of a cancelled reservation's money (D-27)
+ * @property string|null $kept_reason
+ * @property CarbonImmutable|null $kept_set_at
+ * @property int|null $kept_set_by_user_id
  * @property int $version
  * @property-read Season $season
  * @property-read Customer $customer
@@ -86,6 +92,8 @@ class Reservation extends Model
         return [
             'status' => ReservationStatus::class,
             'cancelled_at' => 'immutable_datetime',
+            'kept_amount' => MoneyCast::class,
+            'kept_set_at' => 'immutable_datetime',
         ];
     }
 }

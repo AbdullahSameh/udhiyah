@@ -87,3 +87,66 @@ it('counts a reservation as affected only when an amount changes', function () {
     reservation($s, customer());                                          // no group: a selling price changes no amount yet
     expect(app(SeasonService::class)->previewSellingPriceChange($s, Money::parsePositive('200'))->affectedCount())->toBe(0);
 });
+
+it('previews the remaining amount for every changed reservation (AC-44)', function () {
+    [$s, $r] = quarterOfWeighedCow();
+    $other = reservation($s, customer('01012345678'));
+    pay($r->customer, $s, '10,000', [[$r, '10,000']]);
+
+    $rows = app(SeasonService::class)->previewSlaughterFeeChange($s, egp('6000'))->affected();
+
+    expect([$rows[0]->balanceBefore()->piasters, $rows[0]->balanceAfter()->piasters])->toBe([1_375_000, 1_400_000])
+        ->and($rows[1])->reservationId->toBe($other->id)->balanceBefore()->toBeNull()->balanceAfter()->toBeNull();
+
+    app(SeasonService::class)->setSlaughterFee(actor(), $s, egp('6000'), 'الجزار زود', $s->version);
+    expect(json_decode(DB::table('season_price_changes')->latest('id')->value('impact'), true)['rows'][0])
+        ->toMatchArray(['net_paid' => 1_000_000, 'balance_before' => 1_375_000, 'balance_after' => 1_400_000]);
+});
+
+it('previews an overpaid order before the farm price is corrected (AC-53)', function () {
+    $s = season();
+    $o = farmOrder($s, 1, '197');
+    cow($o, '450');
+    payFarm($o->farm, $s, '88,650', [[$o, '88,650']]);
+
+    $row = app(FarmService::class)->previewSeasonPurchasePriceChange($s, $o->farm, egp('195'))->affected()[0];
+
+    expect([$row->balanceBefore()->piasters, $row->balanceAfter()->piasters])->toBe([0, -90_000])
+        ->and($row->toArray())->toMatchArray(['paid' => 8_865_000, 'balance_before' => 0, 'balance_after' => -90_000]);
+});
+
+it('previews a smaller debt while the last installment is unpaid (AC-47)', function () {
+    $s = season();
+    $o = farmOrder($s, 1, '197');
+    cow($o, '450');
+    $installment = app(FarmService::class)->addInstallment(actor(), $o, null, egp('50,000'));
+    payFarm($o->farm, $s, '50,000', [[$installment, '50,000']]);
+
+    $row = app(FarmService::class)->previewSeasonPurchasePriceChange($s, $o->farm, egp('195'))->affected()[0];
+
+    expect([$row->balanceBefore()->piasters, $row->balanceAfter()->piasters])->toBe([3_865_000, 3_775_000]);
+});
+
+it('previews what a new weight does to the farm order', function () {
+    $s = season();
+    $o = farmOrder($s, 1, '197');
+    $c = cow($o, '450');
+    payFarm($o->farm, $s, '88,650', [[$o, '88,650']]);
+
+    $impact = app(FarmService::class)->previewWeightChange($c, WeightKg::parse('460'));
+
+    expect($impact->order)->farmOrderId->toBe($o->id)->isAffected()->toBeTrue()
+        ->and([$impact->order->balanceBefore()->piasters, $impact->order->balanceAfter()->piasters])->toBe([0, 197_000])
+        ->and($impact->toArray()['order'])->toMatchArray(['balance_after' => 197_000])
+        ->and(app(FarmService::class)->previewWeightChange($c, null)->order->balanceAfter())->toBeNull();
+});
+
+it('reads what was paid once for a whole preview', function () {
+    $s = season(priceEgp: '200', feeEgp: '5000');
+    seat($s, array_map(fn (int $i) => reservation($s, customer("0101234567{$i}")), [1, 2, 3, 4]));
+
+    DB::enableQueryLog();
+    app(SeasonService::class)->previewSlaughterFeeChange($s, egp('6000'));
+
+    expect(collect(DB::getQueryLog())->filter(fn (array $q) => str_contains($q['query'], 'payment_allocations')))->toHaveCount(1);
+});
