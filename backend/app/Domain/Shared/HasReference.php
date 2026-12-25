@@ -31,7 +31,7 @@ trait HasReference
         return static::query()->find((int) $m[1]);
     }
 
-    /** @return Attribute<string, never> */
+    /** @return Attribute<non-falsy-string, never> */
     protected function reference(): Attribute
     {
         return Attribute::get(fn (): string => sprintf('%s-%04d', static::referencePrefix(), $this->getKey()));
