@@ -3,19 +3,23 @@
 declare(strict_types=1);
 
 use App\Domain\Farms\FarmService;
+use App\Domain\Finance\ReceiptService;
 use App\Domain\Groups\GroupAllocationService;
+use App\Filament\Pages\Reports\ReportPage;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Field;
 use Filament\Infolists\Components\Entry;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 
 use function Pest\Livewire\livewire;
 
 /** One of everything, with every kind of value filled in. */
 function fullSeason(): void
 {
+    Storage::fake('receipts');
     $s = season(priceEgp: '200', feeEgp: '5000');
     $o = farmOrder($s, priceEgp: '197');
     $c = cow($o, '450', 'A-1');
@@ -24,6 +28,10 @@ function fullSeason(): void
     assignCow($g, $c);
     app(GroupAllocationService::class)->assignCow(actor(), $g, cow($o), replace: true, reason: 'تبديل');
     app(FarmService::class)->addInstallment(actor(), $o);
+    $r = reservation($s, customer('01212345678'));
+    $tx = pay($r->customer, $s, '500', [[$r, '400']]);
+    app(ReceiptService::class)->attach(actor(), $tx, temporaryFile(jpeg()));
+    payFarm($o->farm, $s, '300', [[$o, '200']]);
 }
 
 /** @return Collection<string, class-string> every page class of every resource, by its name in the route */
@@ -36,15 +44,44 @@ it('opens every list, create and view page in both languages', function (string 
     fullSeason();
     $this->actingAs(user()->forceFill(['locale' => $locale]));
     $resources = Filament::getPanel('admin')->getResources();
-    expect($resources)->toHaveCount(6);
+    expect($resources)->toHaveCount(8);
 
     foreach ($resources as $resource) {
         $record = $resource::getModel()::query()->first();
         $this->get($resource::getUrl('index'))->assertOk()->assertSee($resource::getPluralModelLabel());
-        $this->get($resource::getUrl('create'))->assertOk();
+        ! $resource::hasPage('create') || $this->get($resource::getUrl('create'))->assertOk();
         $this->get($resource::getUrl('view', ['record' => $record]))->assertOk();
     }
 })->with(['ar', 'en']);
+
+it('opens every report page empty and with data in both languages', function (string $locale) {
+    $this->actingAs(user()->forceFill(['locale' => $locale]));
+    $pages = collect(Filament::getPanel('admin')->getPages())->filter(fn (string $page) => is_subclass_of($page, ReportPage::class));
+    expect($pages)->toHaveCount(5);
+
+    foreach ([false, true] as $withData) {
+        if ($withData) {
+            fullSeason();
+        }
+        foreach ($pages as $page) {
+            $this->get($page::getUrl())->assertOk()->assertSee($page::getNavigationLabel());
+        }
+    }
+})->with(['ar', 'en']);
+
+it('labels every report, line and heading in Arabic (D-31)', function () {
+    fullSeason();
+    $this->actingAs(user());
+
+    foreach (collect(Filament::getPanel('admin')->getPages())->filter(fn (string $page) => is_subclass_of($page, ReportPage::class)) as $page) {
+        $component = livewire($page)->instance();
+        $labels = collect([$page::getNavigationLabel(), $page::getNavigationGroup()->getLabel(), ...array_map(fn ($f) => $f->getLabel(), $component->getSchema('form')->getFlatFields(withHidden: true))]);
+        foreach ($component->tables() as $table) {
+            $labels->push($table->title, ...array_map(fn ($c) => $c->label, $table->columns), ...array_column($table->rows, 'line'));
+        }
+        expect($labels->reject(fn ($l) => preg_match('/\p{Arabic}/u', (string) $l) === 1)->values()->all())->toBe([]);
+    }
+});
 
 it('labels every column, field, entry and action in Arabic (D-31)', function () {
     fullSeason();
@@ -64,8 +101,9 @@ it('labels every column, field, entry and action in Arabic (D-31)', function () 
         $table = livewire($resource::getPages()['index']->getPage())->instance()->getTable();
         $collect("{$name} table", [...$table->getColumns(), ...$table->getFlatActions(), ...$table->getFilters()]);
 
-        $form = livewire($resource::getPages()['create']->getPage())->instance()->getSchema('form');
-        $collect("{$name} form", $form->getFlatFields(withHidden: true));
+        if ($resource::hasPage('create')) {
+            $collect("{$name} form", livewire($resource::getPages()['create']->getPage())->instance()->getSchema('form')->getFlatFields(withHidden: true));
+        }
 
         /** @var ViewRecord<Model> $view */
         $view = livewire($resource::getPages()['view']->getPage(), ['record' => $record->getKey()])->instance();

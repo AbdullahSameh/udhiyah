@@ -38,3 +38,13 @@ it('accepts pasted and Arabic-typed amounts', function (string $in, int $p) {
 it('still refuses an Arabic comma that is not a thousands separator', function () {
     expect(fn () => Money::parsePositive('197،5'))->toThrow(InvalidValue::class);
 });
+
+it('adds up amounts and keeps only what is above zero', function () {
+    expect(Money::sum([])->piasters)->toBe(0)
+        ->and(Money::sum([Money::fromPiasters(250), Money::fromPiasters(-100)])->piasters)->toBe(150)
+        ->and(Money::fromPiasters(-1)->positivePart()->piasters)->toBe(0)
+        ->and(Money::fromPiasters(7)->positivePart()->piasters)->toBe(7)
+        ->and(Money::fromPiasters(7)->negated()->piasters)->toBe(-7)
+        ->and(Money::fromPiasters(7)->exceeds(Money::fromPiasters(7)))->toBeFalse()
+        ->and(Money::fromPiasters(8)->exceeds(Money::fromPiasters(7)))->toBeTrue();
+});

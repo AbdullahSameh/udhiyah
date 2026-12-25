@@ -6,22 +6,46 @@ use App\Domain\Customers\Customer;
 use App\Domain\Customers\CustomerService;
 use App\Domain\Farms\Cow;
 use App\Domain\Farms\Farm;
+use App\Domain\Farms\FarmInstallment;
 use App\Domain\Farms\FarmOrder;
 use App\Domain\Farms\FarmSeasonPrice;
 use App\Domain\Farms\FarmService;
+use App\Domain\Finance\AccountKind;
+use App\Domain\Finance\AccountService;
+use App\Domain\Finance\AllocationLine;
+use App\Domain\Finance\BalanceService;
+use App\Domain\Finance\CustomerPaymentData;
+use App\Domain\Finance\FarmPaymentData;
+use App\Domain\Finance\FinancialAccount;
+use App\Domain\Finance\FinancialTransaction;
+use App\Domain\Finance\Movement;
+use App\Domain\Finance\OtherOutflowData;
+use App\Domain\Finance\OutflowCategory;
+use App\Domain\Finance\PaymentMethod;
+use App\Domain\Finance\PaymentService;
+use App\Domain\Finance\RefundData;
+use App\Domain\Finance\RefundService;
+use App\Domain\Finance\TransferData;
 use App\Domain\Groups\CowGroup;
 use App\Domain\Groups\GroupAllocationService;
 use App\Domain\Pricing\ChargeCalculator;
+use App\Domain\Reports\ReportService;
 use App\Domain\Reservations\Reservation;
 use App\Domain\Reservations\ReservationService;
 use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonService;
 use App\Domain\Shared\ActorContext;
+use App\Domain\Shared\BusinessDate;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\ShareFraction;
 use App\Support\WeightKg;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Str;
+use Livewire\Features\SupportTesting\Testable;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 
 /** An active user who works in Arabic. */
 function user(): User
@@ -132,4 +156,127 @@ function assignCow(CowGroup $g, Cow $c): void
 function calc(): ChargeCalculator
 {
     return app(ChargeCalculator::class);
+}
+
+function egp(string $amount): Money
+{
+    return Money::parseNonNegative($amount);
+}
+
+/** The cash account with this name, opened on 2026-01-01 the first time. */
+function account(string $name = 'الخزنة', string $openingEgp = '0'): FinancialAccount
+{
+    return FinancialAccount::firstWhere('name', $name)
+        ?? app(AccountService::class)->create(actor(), $name, AccountKind::Cash, egp($openingEgp), CarbonImmutable::parse('2026-01-01'));
+}
+
+/** Cash that moved today, unless another account or date is given. */
+function move(string $egp, ?FinancialAccount $a = null, ?string $on = null): Movement
+{
+    return new Movement(egp($egp), $a ?? account(), PaymentMethod::Cash, $on === null ? BusinessDate::today() : CarbonImmutable::parse($on));
+}
+
+/**
+ * @param  list<array{Reservation|FarmOrder|FarmInstallment, string}>  $to  pairs of target and amount
+ * @return list<AllocationLine>
+ */
+function lines(array $to): array
+{
+    return array_map(fn (array $line) => new AllocationLine($line[0], egp($line[1])), $to);
+}
+
+/** @param list<array{Reservation, string}> $to */
+function pay(Customer $payer, Season $s, string $egp, array $to = [], ?FinancialAccount $account = null, ?string $key = null): FinancialTransaction
+{
+    return app(PaymentService::class)->postCustomerPayment(actor(), new CustomerPaymentData($s, $payer, move($egp, $account), lines($to)), $key ?? (string) Str::uuid(), true);
+}
+
+/** @param list<array{FarmOrder|FarmInstallment, string}> $to */
+function payFarm(Farm $f, Season $s, string $egp, array $to = [], ?FinancialAccount $account = null): FinancialTransaction
+{
+    return app(PaymentService::class)->postFarmPayment(actor(), new FarmPaymentData($s, $f, move($egp, $account), lines($to)), (string) Str::uuid(), true);
+}
+
+function spend(Season $s, OutflowCategory $c, string $egp): FinancialTransaction
+{
+    return app(PaymentService::class)->postOtherOutflow(actor(), new OtherOutflowData($s, $c, move($egp), 'مصاريف'), (string) Str::uuid(), true);
+}
+
+function balances(): BalanceService
+{
+    return app(BalanceService::class);
+}
+
+/**
+ * A group with these members and a cow: the given one, or a new one of 450 kg from مزرعة الخير.
+ *
+ * @param  array<int, Reservation>  $reservations
+ */
+function seat(Season $s, array $reservations, ?Cow $cow = null): CowGroup
+{
+    $g = group($s);
+    addMembers($g, $reservations);
+    assignCow($g, $cow ?? cow(farmOrder($s, 1), '450'));
+
+    return $g;
+}
+
+function refund(Reservation $r, string $egp): FinancialTransaction
+{
+    return app(RefundService::class)->refund(actor(), RefundData::forReservation($r, move($egp), 'رد مبلغ'), (string) Str::uuid(), true);
+}
+
+/** A real one-pixel JPEG. Another note makes another file. */
+function jpeg(string $note = ''): string
+{
+    return base64_decode('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=').$note;
+}
+
+/** The path of a new temporary file with this content, as an upload leaves it. */
+function temporaryFile(string $contents): string
+{
+    $path = (string) tempnam(sys_get_temp_dir(), 'udh');
+    file_put_contents($path, $contents);
+
+    return $path;
+}
+
+function reports(): ReportService
+{
+    return app(ReportService::class);
+}
+
+function transfer(Season $s, string $egp, FinancialAccount $from, FinancialAccount $to): FinancialTransaction
+{
+    return app(PaymentService::class)->postTransfer(actor(), new TransferData($s, move($egp, $from), $to), (string) Str::uuid(), true);
+}
+
+function cancelReservation(Reservation $r, string $reason = 'اعتذر'): Reservation
+{
+    return app(ReservationService::class)->cancel(actor(), $r, $reason);
+}
+
+/**
+ * The file a Livewire component just offered for download.
+ *
+ * @return array<string, list<Row>> rows by sheet name
+ */
+function exportedSheets(Testable $component): array
+{
+    expect($component->effects['download']['name'] ?? '')->toMatch('/^udhiyah-[a-z-]+-\d{4}-\d{2}-\d{2}\.xlsx$/');
+    $reader = new XlsxReader;
+    $reader->open(temporaryFile(base64_decode($component->effects['download']['content'])));
+    $sheets = [];
+    foreach ($reader->getSheetIterator() as $sheet) {
+        $sheets[$sheet->getName()] = iterator_to_array($sheet->getRowIterator(), false);
+    }
+    $reader->close();
+
+    return $sheets;
+}
+
+/** @return list<list<mixed>> the values of the first sheet */
+function exportedRows(Testable $component): array
+{
+    return array_map(fn (Row $row) => $row->toArray(), array_values(exportedSheets($component))[0]);
 }

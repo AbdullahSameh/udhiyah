@@ -9,6 +9,9 @@ use App\Domain\Farms\Exceptions\AgreedCountReached;
 use App\Domain\Farms\Exceptions\CountBelowRegistered;
 use App\Domain\Farms\Exceptions\CowHasActiveAssignment;
 use App\Domain\Farms\Exceptions\CowRemoved;
+use App\Domain\Farms\Exceptions\InstallmentHasPayments;
+use App\Domain\Finance\BalanceService;
+use App\Domain\Finance\PaymentAllocation;
 use App\Domain\Groups\GroupCowAssignment;
 use App\Domain\Groups\GroupMember;
 use App\Domain\Pricing\ChargeCalculator;
@@ -18,6 +21,7 @@ use App\Domain\Reservations\Reservation;
 use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonGuard;
 use App\Domain\Shared\ActorContext;
+use App\Domain\Shared\DetailsEditor;
 use App\Domain\Shared\Exceptions\StaleVersion;
 use App\Domain\Shared\Reason;
 use App\Domain\Shared\Transactions;
@@ -27,6 +31,7 @@ use App\Support\Money;
 use App\Support\Text;
 use App\Support\WeightKg;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 final readonly class FarmService
 {
@@ -37,16 +42,12 @@ final readonly class FarmService
     /** Only catches typing mistakes. */
     public const int MAX_AGREED_COUNT = 10_000;
 
-    public function __construct(private AuditService $audit, private ChargeCalculator $calculator) {}
+    public function __construct(private AuditService $audit, private ChargeCalculator $calculator, private BalanceService $balances, private DetailsEditor $details) {}
 
     public function createOwner(ActorContext $actor, string $name, ?string $phone = null, ?string $notes = null): FarmOwner
     {
         $actor->assertActive();
-        $values = [
-            'name' => Text::required($name, 'name', self::MAX_NAME),
-            'phone' => Text::optional($phone, 'phone', 30),
-            'notes' => Text::optional($notes, 'notes', Text::MAX_NOTES),
-        ];
+        $values = self::ownerValues($name, $phone, $notes);
 
         return Transactions::run(function () use ($actor, $values): FarmOwner {
             $owner = FarmOwner::create($values);
@@ -59,12 +60,7 @@ final readonly class FarmService
     public function createFarm(ActorContext $actor, FarmOwner $owner, string $name, ?string $location = null, ?string $notes = null): Farm
     {
         $actor->assertActive();
-        $values = [
-            'farm_owner_id' => $owner->id,
-            'name' => Text::required($name, 'name', self::MAX_NAME),
-            'location' => Text::optional($location, 'location', 255),
-            'notes' => Text::optional($notes, 'notes', Text::MAX_NOTES),
-        ];
+        $values = ['farm_owner_id' => $owner->id, ...self::farmValues($name, $location, $notes)];
 
         return Transactions::run(function () use ($actor, $values): Farm {
             $farm = Farm::create($values);
@@ -138,13 +134,24 @@ final readonly class FarmService
             ->orderBy('id')
             ->get();
 
-        return new FarmPriceChangeImpact(array_values($orders->map(fn (FarmOrder $order) => new FarmOrderPayableDelta(
-            $order->id,
-            $this->calculator->farmOrderPayable($order),
-            $this->calculator->farmOrderPayable($order, $overrides),
-            $this->calculator->farmOrderWeighedValue($order),
-            $this->calculator->farmOrderWeighedValue($order, $overrides),
-        ))->all()));
+        return new FarmPriceChangeImpact($this->orderDeltas($orders, $overrides));
+    }
+
+    /** An owner and a farm belong to no season, so they can be edited at any time. */
+    public function updateOwner(ActorContext $actor, FarmOwner $owner, string $name, ?string $phone, ?string $notes): FarmOwner
+    {
+        $actor->assertActive();
+        $values = self::ownerValues($name, $phone, $notes);
+
+        return Transactions::run(fn (): FarmOwner => $this->details->save($actor, 'farm_owner', FarmOwner::query()->lockForUpdate()->findOrFail($owner->id), $values));
+    }
+
+    public function updateFarm(ActorContext $actor, Farm $farm, string $name, ?string $location, ?string $notes): Farm
+    {
+        $actor->assertActive();
+        $values = self::farmValues($name, $location, $notes);
+
+        return Transactions::run(fn (): Farm => $this->details->save($actor, 'farm', Farm::query()->lockForUpdate()->findOrFail($farm->id), $values));
     }
 
     /** Needs only a number of cows: the price and the cows themselves can come later (FR-04). */
@@ -207,29 +214,55 @@ final readonly class FarmService
         ?string $notes = null,
     ): FarmInstallment {
         $actor->assertActive();
-        $notes = Text::optional($notes, 'notes', Text::MAX_NOTES);
+        $values = self::installmentValues($dueOn, $plannedAmount, $notes);
 
-        if ($plannedAmount !== null && ($plannedAmount->isZero() || $plannedAmount->isNegative())) {
-            throw InvalidValue::money($plannedAmount->format());
-        }
-
-        return Transactions::run(function () use ($actor, $order, $dueOn, $plannedAmount, $notes): FarmInstallment {
+        return Transactions::run(function () use ($actor, $order, $values): FarmInstallment {
             $order = $this->lockOrder($order);
             $installment = $order->installments()->create([
                 'season_id' => $order->season_id,
                 'seq' => (int) $order->installments()->max('seq') + 1,
-                'due_on' => $dueOn,
-                'planned_amount' => $plannedAmount,
-                'notes' => $notes,
+                ...$values,
             ]);
-            $this->audit->record($actor, 'farm_installment.created', 'farm_installment', $installment->id, after: [
-                'farm_order_id' => $order->id,
-                'seq' => $installment->seq,
-                'due_on' => $dueOn?->toDateString(),
-                'planned_amount' => $plannedAmount?->piasters,
-            ]);
+            $this->audit->record($actor, 'farm_installment.created', 'farm_installment', $installment->id, after: self::installmentFacts($installment));
 
             return $installment->refresh();
+        });
+    }
+
+    public function updateOrderNotes(ActorContext $actor, FarmOrder $order, ?string $notes, int $expectedVersion): FarmOrder
+    {
+        $actor->assertActive();
+        $values = ['notes' => Text::optional($notes, 'notes', Text::MAX_NOTES)];
+
+        return Transactions::run(fn (): FarmOrder => $this->details->save($actor, 'farm_order', $this->lockOrder($order), $values, $expectedVersion));
+    }
+
+    public function updateInstallment(
+        ActorContext $actor,
+        FarmInstallment $installment,
+        ?CarbonImmutable $dueOn,
+        ?Money $plannedAmount,
+        ?string $notes,
+    ): FarmInstallment {
+        $actor->assertActive();
+        $values = self::installmentValues($dueOn, $plannedAmount, $notes);
+
+        return Transactions::run(fn (): FarmInstallment => $this->details->save($actor, 'farm_installment', $this->lockInstallment($installment), $values));
+    }
+
+    /** Only a plan can be removed. Once money was put on it, it is part of the history. */
+    public function removeInstallment(ActorContext $actor, FarmInstallment $installment): void
+    {
+        $actor->assertActive();
+
+        Transactions::run(function () use ($actor, $installment): void {
+            $installment = $this->lockInstallment($installment);
+            if (PaymentAllocation::query()->where('farm_installment_id', $installment->id)->exists()) {
+                throw new InstallmentHasPayments;
+            }
+            $facts = [...self::installmentFacts($installment), 'notes' => $installment->notes];
+            $installment->delete();
+            $this->audit->record($actor, 'farm_installment.removed', 'farm_installment', $installment->id, before: $facts);
         });
     }
 
@@ -328,14 +361,18 @@ final readonly class FarmService
             ->orderBy('id')
             ->get();
 
+        $paid = $this->balances->netPaidByReservation(array_values($reservations->map(fn (Reservation $r) => $r->id)->all()));
+
         return new WeightChangeImpact(
             array_values($reservations->map(fn (Reservation $r) => new ReservationChargeDelta(
                 $r->id,
                 $this->calculator->reservationCharge($r),
                 $this->calculator->reservationCharge($r, $overrides),
+                $paid[$r->id],
             ))->all()),
             $this->calculator->cowPurchaseValue($cow),
             $this->calculator->cowPurchaseValue($cow, $overrides),
+            $cow->isRemoved() ? null : $this->orderDeltas(collect([$cow->order]), $overrides)[0],
         );
     }
 
@@ -372,6 +409,24 @@ final readonly class FarmService
         return new FarmOrderCounts($order->agreed_count, $registered, $order->agreed_count - $registered);
     }
 
+    /**
+     * @param  Collection<int, FarmOrder>  $orders
+     * @return list<FarmOrderPayableDelta>
+     */
+    private function orderDeltas(Collection $orders, PricingOverrides $overrides): array
+    {
+        $paid = $this->balances->paidByFarmOrder(array_values($orders->map(fn (FarmOrder $order) => $order->id)->all()));
+
+        return array_values($orders->map(fn (FarmOrder $order) => new FarmOrderPayableDelta(
+            $order->id,
+            $this->calculator->farmOrderPayable($order),
+            $this->calculator->farmOrderPayable($order, $overrides),
+            $this->calculator->farmOrderWeighedValue($order),
+            $this->calculator->farmOrderWeighedValue($order, $overrides),
+            $paid[$order->id],
+        ))->all());
+    }
+
     /** Created before it is referenced or locked, so two people can't create it twice. */
     private function ensurePriceRow(int $seasonId, int $farmId): void
     {
@@ -385,6 +440,55 @@ final readonly class FarmService
         SeasonGuard::lockOpen($order->season_id);
 
         return FarmOrder::query()->lockForUpdate()->findOrFail($order->id);
+    }
+
+    /** Money is put on an installment under the lock of its order, so this lock keeps it away. */
+    private function lockInstallment(FarmInstallment $installment): FarmInstallment
+    {
+        $this->lockOrder($installment->order);
+
+        return FarmInstallment::query()->lockForUpdate()->findOrFail($installment->id);
+    }
+
+    /** @return array{name: string, phone: ?string, notes: ?string} */
+    private static function ownerValues(string $name, ?string $phone, ?string $notes): array
+    {
+        return [
+            'name' => Text::required($name, 'name', self::MAX_NAME),
+            'phone' => Text::optional($phone, 'phone', 30),
+            'notes' => Text::optional($notes, 'notes', Text::MAX_NOTES),
+        ];
+    }
+
+    /** @return array{name: string, location: ?string, notes: ?string} */
+    private static function farmValues(string $name, ?string $location, ?string $notes): array
+    {
+        return [
+            'name' => Text::required($name, 'name', self::MAX_NAME),
+            'location' => Text::optional($location, 'location', 255),
+            'notes' => Text::optional($notes, 'notes', Text::MAX_NOTES),
+        ];
+    }
+
+    /** @return array{due_on: ?CarbonImmutable, planned_amount: ?Money, notes: ?string} */
+    private static function installmentValues(?CarbonImmutable $dueOn, ?Money $plannedAmount, ?string $notes): array
+    {
+        if ($plannedAmount !== null && ($plannedAmount->isZero() || $plannedAmount->isNegative())) {
+            throw InvalidValue::money($plannedAmount->format());
+        }
+
+        return ['due_on' => $dueOn, 'planned_amount' => $plannedAmount, 'notes' => Text::optional($notes, 'notes', Text::MAX_NOTES)];
+    }
+
+    /** @return array<string, int|string|null> */
+    private static function installmentFacts(FarmInstallment $installment): array
+    {
+        return [
+            'farm_order_id' => $installment->farm_order_id,
+            'seq' => $installment->seq,
+            'due_on' => $installment->due_on?->toDateString(),
+            'planned_amount' => $installment->planned_amount?->piasters,
+        ];
     }
 
     private function lockCow(Cow $cow, ?int $expectedVersion = null): Cow

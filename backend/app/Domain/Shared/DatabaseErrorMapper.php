@@ -7,6 +7,12 @@ namespace App\Domain\Shared;
 use App\Domain\Customers\Exceptions\PhoneAlreadyRegistered;
 use App\Domain\Customers\Exceptions\PhoneLimitReached;
 use App\Domain\Farms\Exceptions\DuplicateCowTag;
+use App\Domain\Finance\Exceptions\AccountNameTaken;
+use App\Domain\Finance\Exceptions\AllocationExceedsPayment;
+use App\Domain\Finance\Exceptions\AllocationsFixed;
+use App\Domain\Finance\Exceptions\AlreadyReversed;
+use App\Domain\Finance\Exceptions\InvalidAllocationTarget;
+use App\Domain\Finance\Exceptions\OperationKeyReused;
 use App\Domain\Groups\Exceptions\CowAlreadyAssigned;
 use App\Domain\Groups\Exceptions\GroupAlreadyHasCow;
 use App\Domain\Groups\Exceptions\GroupCapacityExceeded;
@@ -30,6 +36,9 @@ final class DatabaseErrorMapper
         'UD010' => ParticipantLimitReached::class,
         'UD011' => GroupCapacityExceeded::class,
         'UD001' => PhoneLimitReached::class,
+        'UD030' => AllocationExceedsPayment::class,
+        'UD031' => InvalidAllocationTarget::class,
+        'UD033' => AllocationsFixed::class,
     ];
 
     /** @var array<string, class-string<UserFacingException>> by the name of a unique constraint or index */
@@ -42,6 +51,9 @@ final class DatabaseErrorMapper
         'group_cow_assignments_active_cow_unique' => CowAlreadyAssigned::class,
         'group_cow_assignments_active_group_unique' => GroupAlreadyHasCow::class,
         'seasons_single_current' => ConcurrentModification::class,
+        'financial_accounts_name_unique' => AccountNameTaken::class,
+        'financial_transactions_reverses_tx_id_unique' => AlreadyReversed::class,
+        'financial_transactions_idempotency_key_unique' => OperationKeyReused::class,
     ];
 
     public static function map(QueryException $e): ?UserFacingException

@@ -6,7 +6,10 @@ use App\Domain\Audit\AuditLog;
 use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonService;
 use App\Domain\Seasons\SeasonStatus;
+use App\Filament\Resources\FarmOrders\Pages\ViewFarmOrder;
+use App\Filament\Resources\FarmOrders\RelationManagers\CowsRelationManager;
 use App\Filament\Resources\Farms\Pages\ListFarms;
+use App\Filament\Resources\Farms\Pages\ViewFarm;
 use App\Filament\Resources\Reservations\Pages\CreateReservation;
 use App\Filament\Resources\Reservations\Pages\ListReservations;
 use App\Filament\Resources\Seasons\Pages\CreateSeason;
@@ -14,6 +17,7 @@ use App\Filament\Resources\Seasons\Pages\ListSeasons;
 use App\Filament\Resources\Seasons\Pages\ViewSeason;
 use App\Support\Money;
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Support\Facades\DB;
 
 use function Pest\Livewire\livewire;
 
@@ -101,4 +105,56 @@ it('still shows the current season in the lists after it is closed, but books no
     livewire(ListReservations::class)->assertCanSeeTableRecords([$b])->assertCanNotSeeTableRecords([$a]);
     livewire(ListFarms::class)->assertSee('197 ج.م');
     livewire(CreateReservation::class)->assertFormSet(['season_id' => null]);
+});
+
+it('shows remaining and overpaid in the price windows', function () {
+    $this->actingAs(user());
+    $s = season(priceEgp: '200', feeEgp: '5000');
+    $o = farmOrder($s, 1, '197');
+    $c = cow($o, '450');
+    [$r, $unpaid] = [reservation($s, customer()), reservation($s, customer('01012345678', 'محمود علي'))];
+    seat($s, [$r, $unpaid], $c);
+    pay($r->customer, $s, '10,000', [[$r, '10,000']]);
+    payFarm($o->farm, $s, '88,650', [[$o, '88,650']]);
+
+    livewire(ViewSeason::class, ['record' => $s->id])->mountAction('setSlaughterFee')->fillForm(['fee' => '6000'])
+        ->assertMountedActionModalSee('المتبقي من 13,750 ج.م إلى 14,000 ج.م');
+    livewire(ViewSeason::class, ['record' => $s->id])->mountAction('setSlaughterFee')->fillForm(['fee' => '0'])
+        ->assertMountedActionModalSee('المتبقي من 13,750 ج.م إلى 12,500 ج.م');
+    livewire(ViewSeason::class, ['record' => $s->id])->mountAction('setSellingPrice')->fillForm(['price' => '50'])
+        ->assertMountedActionModalSee('مدفوع بالزيادة 3,125 ج.م');                          // 5,625 + 1,250 − 10,000
+    livewire(ViewFarm::class, ['record' => $o->farm_id])->mountAction('setSeasonPrice')->fillForm(['season_id' => $s->id, 'price' => '195'])
+        ->assertMountedActionModalSee([$o->reference, 'مدفوع بالزيادة 900 ج.م']);
+    livewire(CowsRelationManager::class, ['ownerRecord' => $o, 'pageClass' => ViewFarmOrder::class])
+        ->mountAction(TestAction::make('recordWeight')->table($c))->fillForm(['weight' => '460'])
+        ->assertMountedActionModalSee([$o->reference, 'المتبقي من 0 ج.م إلى 1,970 ج.م']);
+});
+
+it('calculates a preview once, not once for each part of the window', function () {
+    $this->actingAs(user());
+    $s = season(priceEgp: '200', feeEgp: '5000');
+    seat($s, [reservation($s, customer())]);
+    $page = livewire(ViewSeason::class, ['record' => $s->id])->mountAction('setSlaughterFee');
+
+    DB::enableQueryLog();
+    $page->set('mountedActions.0.data.fee', '6000')->assertMountedActionModalSee('ما سيتغير (1)');
+
+    expect(collect(DB::getQueryLog())->filter(fn (array $q) => str_contains($q['query'], 'payment_allocations')))->toHaveCount(1);
+});
+
+it('shows the season review in the close window', function () {
+    $this->actingAs(user());
+    $s = season(priceEgp: '200');
+    $r = reservation($s, customer());
+    seat($s, [$r]);
+    pay($r->customer, $s, '500');
+
+    livewire(ViewSeason::class, ['record' => $s->id])->mountAction('closeSeason')
+        ->assertMountedActionModalSee(['ما لم يكتمل بعد', 'رسوم الذبح لم تُحدد', 'حجوزات مبلغها غير محدد: 1', 'رصيد للعملاء: 500 ج.م', 'مزارع سعرها غير محدد: 1'])
+        ->assertMountedActionModalDontSee('المتبقي على العملاء')
+        ->fillForm(['reason' => 'انتهى'])->callMountedAction()->assertHasNoActionErrors();
+    expect($s->fresh()->isOpen())->toBeFalse();
+
+    $empty = season(2028, '200', '0');
+    livewire(ViewSeason::class, ['record' => $empty->id])->mountAction('closeSeason')->assertMountedActionModalSee('لا يوجد شيء غير مكتمل.');
 });

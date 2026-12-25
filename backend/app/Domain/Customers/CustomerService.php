@@ -10,6 +10,7 @@ use App\Domain\Customers\Exceptions\InvalidPhone;
 use App\Domain\Customers\Exceptions\PhoneAlreadyRegistered;
 use App\Domain\Customers\Exceptions\PhoneLimitReached;
 use App\Domain\Shared\ActorContext;
+use App\Domain\Shared\DetailsEditor;
 use App\Domain\Shared\Exceptions\StaleVersion;
 use App\Domain\Shared\Reason;
 use App\Domain\Shared\Transactions;
@@ -23,7 +24,7 @@ final readonly class CustomerService
 
     public const int MAX_NAME = 150;
 
-    public function __construct(private AuditService $audit) {}
+    public function __construct(private AuditService $audit, private DetailsEditor $details) {}
 
     /** @param list<string> $rawPhones the first one becomes the primary number */
     public function create(ActorContext $actor, string $name, array $rawPhones, ?string $notes = null): Customer
@@ -122,6 +123,14 @@ final readonly class CustomerService
             ]);
             $this->audit->record($actor, 'customer.phone_released', 'customer', $customer->id, ['phone' => $phone->phone_e164], reason: $reason);
         });
+    }
+
+    public function updateNotes(ActorContext $actor, Customer $customer, ?string $notes): Customer
+    {
+        $actor->assertActive();
+        $values = ['notes' => Text::optional($notes, 'notes', Text::MAX_NOTES)];
+
+        return Transactions::run(fn (): Customer => $this->details->save($actor, 'customer', $this->lock($customer->id), $values));
     }
 
     public function rename(ActorContext $actor, Customer $customer, string $newName, string $reason): Customer

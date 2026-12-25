@@ -22,7 +22,8 @@ use App\Support\ShareFraction;
 
 beforeEach(fn () => $this->svc = app(GroupAllocationService::class));
 function trio(): array // Group with A=1/2, B=1/4, C=1/4 (spec §4.5 example)
-{$s = season();
+{
+    $s = season();
     $g = group($s);
     $rs = [reservation($s, customer('01112345678', 'A'), '1/2'), reservation($s, customer('01012345678', 'B'), '1/4'), reservation($s, customer('01212345678', 'C'), '1/4')];
     addMembers($g, $rs);

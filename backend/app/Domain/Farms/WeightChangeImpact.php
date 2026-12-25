@@ -11,7 +11,13 @@ use App\Domain\Pricing\ReservationChargeDelta;
 final readonly class WeightChangeImpact
 {
     /** @param list<ReservationChargeDelta> $rows by reservation id */
-    public function __construct(public array $rows, public ChargeResult $purchaseBefore, public ChargeResult $purchaseAfter) {}
+    public function __construct(
+        public array $rows,
+        public ChargeResult $purchaseBefore,
+        public ChargeResult $purchaseAfter,
+        /** Null for a removed cow: the farm isn't paid for it. */
+        public ?FarmOrderPayableDelta $order,
+    ) {}
 
     /** @return list<ReservationChargeDelta> */
     public function affected(): array
@@ -32,6 +38,7 @@ final readonly class WeightChangeImpact
             'rows' => array_map(fn ($row) => $row->toArray(), $this->affected()),
             'purchase_before' => $this->purchaseBefore->toArray(),
             'purchase_after' => $this->purchaseAfter->toArray(),
+            'order' => $this->order?->toArray(),
         ];
     }
 }

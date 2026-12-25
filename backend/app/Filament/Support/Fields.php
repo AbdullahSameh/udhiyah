@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Support;
 
+use App\Domain\Customers\Customer;
+use App\Domain\Farms\Farm;
 use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonService;
 use App\Domain\Seasons\SeasonStatus;
@@ -13,6 +15,7 @@ use App\Support\Money;
 use App\Support\ShareFraction;
 use App\Support\Text;
 use App\Support\WeightKg;
+use Carbon\CarbonImmutable;
 use Closure;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -70,6 +73,36 @@ final class Fields
             ->default(self::openSeasonId(...));
     }
 
+    /** For showing data: closed seasons too, starting with the current one. */
+    public static function anySeason(): Select
+    {
+        return Select::make('season_id')->label(__('Season'))
+            ->options(fn (): array => Season::query()->orderByDesc('year')->pluck('name', 'id')->all())
+            ->default(self::currentSeasonId(...));
+    }
+
+    /** Found by name, number or reference. */
+    public static function customer(string $name = 'customer_id'): Select
+    {
+        $label = fn (Customer $customer): string => Show::join($customer->name, $customer->primaryPhone?->local(), $customer->reference);
+
+        return Select::make($name)->label(__('Customer'))->searchable()
+            ->searchPrompt(fn (): string => __('Name, number or reference'))
+            ->getSearchResultsUsing(fn (string $search): array => Customer::query()->matching($search)->with('primaryPhone')->orderBy('name')->limit(20)->get()
+                ->mapWithKeys(fn (Customer $customer) => [$customer->id => $label($customer)])->all())
+            ->getOptionLabelUsing(function (mixed $value) use ($label): ?string {
+                $customer = Customer::query()->find($value);
+
+                return $customer === null ? null : $label($customer);
+            });
+    }
+
+    public static function farm(): Select
+    {
+        return Select::make('farm_id')->label(__('Farm'))->searchable()
+            ->options(fn (): array => Farm::query()->orderBy('name')->pluck('name', 'id')->all());
+    }
+
     /** For showing data: a closed season is still the one people look at. */
     public static function currentSeasonId(): ?int
     {
@@ -90,6 +123,12 @@ final class Fields
         return Hidden::make('version')->required();
     }
 
+    /** An empty date field means there is none. */
+    public static function toDate(mixed $input): ?CarbonImmutable
+    {
+        return blank($input) ? null : CarbonImmutable::parse((string) $input);
+    }
+
     /** A value shown next to the fields. */
     public static function current(string $label, Closure $state): TextEntry
     {
@@ -103,7 +142,16 @@ final class Fields
      */
     public static function impact(Closure $lines): TextEntry
     {
-        $read = fn (TextEntry $component): ?array => $component->evaluate($lines);
+        // The label, the lines and the visibility all need the preview: work it out once per value.
+        $known = [];
+        $read = function (TextEntry $component) use ($lines, &$known): ?array {
+            $key = serialize([$component->getRecord()?->getKey(), $component->getContainer()->getRawState()]);
+            if (! array_key_exists($key, $known)) {
+                $known[$key] = $component->evaluate($lines);
+            }
+
+            return $known[$key];
+        };
 
         return TextEntry::make('impact')
             ->label(fn (TextEntry $component): string => __('What will change (:count)', ['count' => count($read($component) ?? [])]))

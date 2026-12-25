@@ -11,6 +11,7 @@ use App\Domain\Reservations\Exceptions\ReservationNotActive;
 use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonGuard;
 use App\Domain\Shared\ActorContext;
+use App\Domain\Shared\DetailsEditor;
 use App\Domain\Shared\Reason;
 use App\Domain\Shared\Transactions;
 use App\Support\ShareFraction;
@@ -20,7 +21,7 @@ final readonly class ReservationService
 {
     public const int MAX_BENEFICIARY = 150;
 
-    public function __construct(private AuditService $audit, private GroupAllocationService $groups) {}
+    public function __construct(private AuditService $audit, private GroupAllocationService $groups, private DetailsEditor $details) {}
 
     /** Needs no price, weight, group or cow (FR-03). */
     public function create(
@@ -49,6 +50,22 @@ final readonly class ReservationService
             ]);
 
             return $reservation;
+        });
+    }
+
+    /** Also of a cancelled reservation. */
+    public function updateDetails(ActorContext $actor, Reservation $reservation, ?string $beneficiaryName, ?string $notes, int $expectedVersion): Reservation
+    {
+        $actor->assertActive();
+        $values = [
+            'beneficiary_name' => Text::optional($beneficiaryName, 'beneficiary_name', self::MAX_BENEFICIARY),
+            'notes' => Text::optional($notes, 'notes', Text::MAX_NOTES),
+        ];
+
+        return Transactions::run(function () use ($actor, $reservation, $values, $expectedVersion): Reservation {
+            SeasonGuard::lockOpen($reservation->season_id);
+
+            return $this->details->save($actor, 'reservation', Reservation::query()->lockForUpdate()->findOrFail($reservation->id), $values, $expectedVersion);
         });
     }
 

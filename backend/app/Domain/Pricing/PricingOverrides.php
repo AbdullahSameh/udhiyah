@@ -26,6 +26,17 @@ final readonly class PricingOverrides
         return new self;
     }
 
+    /**
+     * Changes nothing: the farms' current prices, read at once for many cows or orders.
+     *
+     * @param  array<int>  $seasonIds
+     */
+    public static function currentFarmPrices(array $seasonIds): self
+    {
+        return new self(farmPrices: FarmSeasonPrice::query()->whereIn('season_id', $seasonIds)->get()
+            ->mapWithKeys(fn (FarmSeasonPrice $price) => ["{$price->season_id}:{$price->farm_id}" => $price->purchase_price_per_kg])->all());
+    }
+
     public static function forSeasonPrice(SeasonPriceField $field, ?Money $value): self
     {
         return new self(seasonPrices: [$field->value => $value]);
