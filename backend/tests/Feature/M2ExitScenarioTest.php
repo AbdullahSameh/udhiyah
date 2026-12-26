@@ -6,15 +6,11 @@ use App\Domain\Finance\AccountService;
 use App\Domain\Finance\AllocationService;
 use App\Domain\Finance\CorrectionService;
 use App\Domain\Finance\FarmPaymentData;
-use App\Domain\Finance\FinanceCheck;
-use App\Domain\Finance\FinancialAccount;
 use App\Domain\Finance\OutflowCategory;
 use App\Domain\Finance\ReceiptService;
 use App\Domain\Finance\RefundService;
-use App\Domain\Reports\CashFlowFilter;
 use App\Domain\Seasons\SeasonService;
 use App\Domain\Shared\Exceptions\SeasonClosed;
-use App\Support\Money;
 
 it('runs a season to settlement and reports it exactly', function () {
     // The bookings of the M1 exit scenario: 1/2, 1/4 and 1/4 of a cow of 450 kg from an order of one cow.
@@ -61,29 +57,7 @@ it('runs a season to settlement and reports it exactly', function () {
     $last = pay($a->customer, $s, '32,500', [[$a, '32,500']]);
     pay($b->customer, $s, '18,750', [[$b, '18,750']]);
 
-    $check = function () use ($s): void {
-        $result = reports()->seasonResult($s->fresh());
-        $customers = reports()->customerBalances($s->fresh())->summary;
-        $farms = $result->farms;
-        expect(array_map(fn (Money $m) => $m->piasters, [
-            'customers remaining' => $customers->remaining(), 'customers overpaid' => $customers->overpaid(),
-            'credit' => $customers->unallocatedCredit->plus($customers->creditOnCancelled()),
-            'farms remaining' => $farms->remaining(), 'farms overpaid' => $farms->overpaid(), 'farms unallocated' => $farms->unallocated(),
-            'margin' => $result->margin(), 'fees' => $result->feesCharged, 'butcher' => $result->butcherPaid,
-            'difference' => $result->slaughteringDifference(), 'kept' => $result->keptAmounts, 'other' => $result->otherOutflows,
-        ]))->toBe([
-            'customers remaining' => 0, 'customers overpaid' => 0, 'credit' => 0,
-            'farms remaining' => 0, 'farms overpaid' => 0, 'farms unallocated' => 0,
-            'margin' => 225_000, 'fees' => 500_000, 'butcher' => 400_000, 'difference' => 100_000, 'kept' => 125_000, 'other' => 60_000,
-        ])->and($customers->notFinalCount())->toBe(0)->and($result->reservationsNotFinal)->toBe(0);
-
-        $net = reports()->cashFlow(new CashFlowFilter($s))->net();
-        $accounts = balances()->accounts(FinancialAccount::pluck('id')->all());
-        expect($net->piasters)->toBe(390_000)
-            ->and(Money::sum($accounts)->piasters)->toBe(150_000 + $net->piasters)
-            ->and(app(FinanceCheck::class)->problems())->toBe([]);
-    };
-    $check();
+    expectSettled($s);
 
     $review = $svc->review($s->fresh());
     expect([$review->customersOwing, $review->reservationsNotFinal, $review->ordersNotFinal, $review->farmPricesMissing])->toBe([0, 0, 0, 0]);
@@ -112,7 +86,7 @@ it('runs a season to settlement and reports it exactly', function () {
         }
     }, $writes);
     expect($answers)->toBe(array_fill_keys(array_keys($writes), SeasonClosed::class));
-    $check(); // closing changed nothing
+    expectSettled($s); // closing changed nothing
 
     app(AccountService::class)->rename(actor(), $bank, 'بنك جديد', $bank->version); // accounts belong to no season
 });

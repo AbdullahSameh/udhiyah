@@ -11,7 +11,7 @@ use App\Filament\Resources\Reservations\Pages\ViewReservation;
 use App\Filament\Resources\Reservations\Schemas\ReservationForm;
 use App\Filament\Resources\Reservations\Schemas\ReservationInfolist;
 use App\Filament\Resources\Reservations\Tables\ReservationsTable;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;

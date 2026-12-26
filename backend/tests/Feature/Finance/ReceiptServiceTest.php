@@ -173,3 +173,21 @@ it('saves a payment and its receipt together or not at all', function () {
         ->and($svc->postWithReceipt($post('40'), actor(), null)->receipts)->toHaveCount(0)
         ->and(FinancialTransaction::count())->toBe(3);
 });
+
+it('keeps a stored file apart until it is linked, and then asks once about reuse (AC-61)', function () {
+    $svc = app(ReceiptService::class);
+    $s = season();
+    [$x, $y] = [pay(customer(), $s, '5000'), pay(customer('01012345678'), $s, '700')];
+    $file = $svc->store(actor(), temporaryFile(jpeg()));
+    expect(Receipt::count())->toBe(0);
+    $svc->attachStored(actor(), $x, $file);
+
+    expect($svc->attachStored(actor(), $x, $file)->transaction_id)->toBe($x->id)->and(Receipt::count())->toBe(1)
+        ->and(fn () => $svc->attachStored(actor(), $y, $file))->toThrow(ReceiptAlreadyUsed::class)
+        ->and($svc->attachStored(actor(), $y, $file, true)->transaction_id)->toBe($y->id);
+});
+
+it('stores only real photos and PDFs', function () {
+    expect(fn () => app(ReceiptService::class)->store(actor(), temporaryFile('<html></html>')))->toThrow(InvalidReceiptFile::class)
+        ->and(storedFiles())->toBe([])->and(Attachment::count())->toBe(0);
+});

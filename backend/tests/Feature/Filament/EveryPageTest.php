@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\Drafts\DraftType;
 use App\Domain\Farms\FarmService;
 use App\Domain\Finance\ReceiptService;
 use App\Domain\Groups\GroupAllocationService;
@@ -32,6 +33,7 @@ function fullSeason(): void
     $tx = pay($r->customer, $s, '500', [[$r, '400']]);
     app(ReceiptService::class)->attach(actor(), $tx, temporaryFile(jpeg()));
     payFarm($o->farm, $s, '300', [[$o, '200']]);
+    draft(DraftType::CustomerPayment, ['payer' => $r->customer_id, 'amount' => '700', 'method' => 'cash']);
 }
 
 /** @return Collection<string, class-string> every page class of every resource, by its name in the route */
@@ -44,7 +46,7 @@ it('opens every list, create and view page in both languages', function (string 
     fullSeason();
     $this->actingAs(user()->forceFill(['locale' => $locale]));
     $resources = Filament::getPanel('admin')->getResources();
-    expect($resources)->toHaveCount(8);
+    expect($resources)->toHaveCount(10);
 
     foreach ($resources as $resource) {
         $record = $resource::getModel()::query()->first();

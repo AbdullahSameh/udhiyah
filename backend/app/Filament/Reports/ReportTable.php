@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Reports;
 
 use App\Domain\Pricing\ChargeResult;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use App\Support\Money;
 
 /** One table of a report. The page and the Excel file are both made from it, so they can't differ. */

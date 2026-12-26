@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Audit;
 
 use App\Domain\Shared\ActorContext;
+use App\Domain\Shared\Channel;
 
 final class AuditService
 {
@@ -33,6 +34,23 @@ final class AuditService
             'after' => $after,
             'reason' => $reason,
             'draft_id' => $actor->draftId,
+            'created_at' => now(),
+        ]);
+    }
+
+    /**
+     * Something the system did by itself, or on behalf of nobody who can sign in.
+     *
+     * @param  array<string, mixed>|null  $after
+     */
+    public function recordSystem(string $action, string $entityType, ?int $entityId, ?array $after = null): AuditLog
+    {
+        return AuditLog::create([
+            'channel' => Channel::System->value,
+            'action' => $action,
+            'entity_type' => $entityType,
+            'entity_id' => $entityId,
+            'after' => $after,
             'created_at' => now(),
         ]);
     }

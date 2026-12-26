@@ -100,6 +100,8 @@ return [
 
     'waits' => [
         'redis:default' => 60,
+        'redis:telegram' => 60,
+        'redis:outbox' => 60,
     ],
 
     /*
@@ -212,6 +214,29 @@ return [
             'timeout' => 60,
             'nice' => 0,
         ],
+        // One process each: messages are handled and answered in the order they came.
+        'supervisor-telegram' => [
+            'connection' => 'redis',
+            'queue' => ['telegram'],
+            'balance' => false,
+            'minProcesses' => 1,
+            'maxProcesses' => 1,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 80,
+            'nice' => 0,
+        ],
+        'supervisor-outbox' => [
+            'connection' => 'redis',
+            'queue' => ['outbox'],
+            'balance' => false,
+            'minProcesses' => 1,
+            'maxProcesses' => 1,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 80,
+            'nice' => 0,
+        ],
     ],
 
     'environments' => [
@@ -221,12 +246,16 @@ return [
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
+            'supervisor-telegram' => [],
+            'supervisor-outbox' => [],
         ],
 
         'local' => [
             'supervisor-1' => [
                 'maxProcesses' => 3,
             ],
+            'supervisor-telegram' => [],
+            'supervisor-outbox' => [],
         ],
     ],
 

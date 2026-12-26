@@ -6,7 +6,7 @@ namespace App\Filament\Resources\FinancialAccounts\Schemas;
 
 use App\Domain\Finance\BalanceService;
 use App\Domain\Finance\FinancialAccount;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;

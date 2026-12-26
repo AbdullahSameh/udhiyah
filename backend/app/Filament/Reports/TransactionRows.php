@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Reports;
 
 use App\Domain\Finance\FinancialTransaction;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Illuminate\Database\Eloquent\Collection;
 
 /** How a transaction is described in a list, on the screen and in Excel. */

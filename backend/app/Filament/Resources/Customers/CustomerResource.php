@@ -12,7 +12,7 @@ use App\Filament\Resources\Customers\RelationManagers\PhonesRelationManager;
 use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use App\Filament\Resources\Customers\Schemas\CustomerInfolist;
 use App\Filament\Resources\Customers\Tables\CustomersTable;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;

@@ -16,6 +16,7 @@ use App\Domain\Finance\AllocationLine;
 use App\Domain\Finance\BalanceService;
 use App\Domain\Finance\CustomerPaymentData;
 use App\Domain\Finance\FarmPaymentData;
+use App\Domain\Finance\FinanceCheck;
 use App\Domain\Finance\FinancialAccount;
 use App\Domain\Finance\FinancialTransaction;
 use App\Domain\Finance\Movement;
@@ -29,6 +30,7 @@ use App\Domain\Finance\TransferData;
 use App\Domain\Groups\CowGroup;
 use App\Domain\Groups\GroupAllocationService;
 use App\Domain\Pricing\ChargeCalculator;
+use App\Domain\Reports\CashFlowFilter;
 use App\Domain\Reports\ReportService;
 use App\Domain\Reservations\Reservation;
 use App\Domain\Reservations\ReservationService;
@@ -221,6 +223,15 @@ function seat(Season $s, array $reservations, ?Cow $cow = null): CowGroup
     return $g;
 }
 
+/** A quarter of a cow of 450 kg at 200, with a fee of 5,000: 22,500 + 1,250 = 23,750. */
+function finalReservation(Season $s, string $phone = '01112345678', string $name = 'أحمد محمد'): Reservation
+{
+    $r = reservation($s, customer($phone, $name));
+    seat($s, [$r]);
+
+    return $r;
+}
+
 function refund(Reservation $r, string $egp): FinancialTransaction
 {
     return app(RefundService::class)->refund(actor(), RefundData::forReservation($r, move($egp), 'رد مبلغ'), (string) Str::uuid(), true);
@@ -279,4 +290,29 @@ function exportedSheets(Testable $component): array
 function exportedRows(Testable $component): array
 {
     return array_map(fn (Row $row) => $row->toArray(), array_values(exportedSheets($component))[0]);
+}
+
+/** The figures of a season where everybody paid what they owed. The M2 and M3 exit tests end with the same ones. */
+function expectSettled(Season $s): void
+{
+    $result = reports()->seasonResult($s->fresh());
+    $customers = reports()->customerBalances($s->fresh())->summary;
+    $farms = $result->farms;
+    expect(array_map(fn (Money $m) => $m->piasters, [
+        'customers remaining' => $customers->remaining(), 'customers overpaid' => $customers->overpaid(),
+        'credit' => $customers->unallocatedCredit->plus($customers->creditOnCancelled()),
+        'farms remaining' => $farms->remaining(), 'farms overpaid' => $farms->overpaid(), 'farms unallocated' => $farms->unallocated(),
+        'margin' => $result->margin(), 'fees' => $result->feesCharged, 'butcher' => $result->butcherPaid,
+        'difference' => $result->slaughteringDifference(), 'kept' => $result->keptAmounts, 'other' => $result->otherOutflows,
+    ]))->toBe([
+        'customers remaining' => 0, 'customers overpaid' => 0, 'credit' => 0,
+        'farms remaining' => 0, 'farms overpaid' => 0, 'farms unallocated' => 0,
+        'margin' => 225_000, 'fees' => 500_000, 'butcher' => 400_000, 'difference' => 100_000, 'kept' => 125_000, 'other' => 60_000,
+    ])->and($customers->notFinalCount())->toBe(0)->and($result->reservationsNotFinal)->toBe(0);
+
+    $net = reports()->cashFlow(new CashFlowFilter($s))->net();
+    $accounts = balances()->accounts(FinancialAccount::pluck('id')->all());
+    expect($net->piasters)->toBe(390_000)
+        ->and(Money::sum($accounts)->piasters)->toBe(150_000 + $net->piasters)
+        ->and(app(FinanceCheck::class)->problems())->toBe([]);
 }

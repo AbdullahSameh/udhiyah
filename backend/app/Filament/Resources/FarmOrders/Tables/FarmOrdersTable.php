@@ -8,7 +8,7 @@ use App\Domain\Farms\FarmOrder;
 use App\Domain\Pricing\ChargeCalculator;
 use App\Domain\Seasons\Season;
 use App\Filament\Support\Fields;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;

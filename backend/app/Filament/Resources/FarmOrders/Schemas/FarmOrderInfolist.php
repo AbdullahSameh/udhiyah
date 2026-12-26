@@ -8,7 +8,7 @@ use App\Domain\Farms\FarmOrder;
 use App\Domain\Farms\FarmService;
 use App\Domain\Pricing\ChargeCalculator;
 use App\Filament\Support\BalanceLines;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;

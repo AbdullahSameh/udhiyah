@@ -32,7 +32,26 @@ The panel is at http://127.0.0.1:8100/admin. To use another port, run `APP_PORT=
 | `make check` | Everything above that must pass before a pull request: style, analysis and all tests. |
 | `make artisan ARGS="..."` | Run an Artisan command. |
 | `make composer ARGS="..."` | Run Composer. |
+| `make bot` | Fetch messages for the test bot (needs `TELEGRAM_BOT_TOKEN` in `backend/.env`). Stop it with Ctrl+C. |
+| `make restart-workers` | Restart the queue and scheduler, which keep old code and settings in memory. |
 | `make sh` | Open a shell in the app container. |
+
+### The Telegram bot
+
+Development uses a **test** bot, never the live one.
+
+1. Send `/newbot` to [@BotFather](https://t.me/BotFather) and copy the token it gives you.
+2. Put both values in `backend/.env`. That file is ignored by Git; the token belongs nowhere else.
+
+   ```sh
+   TELEGRAM_BOT_TOKEN=...
+   TELEGRAM_BOT_USERNAME=your_test_bot
+   ```
+
+3. Run `make restart-workers`, then `make bot` and leave it running. It fetches messages, so no public address is needed.
+4. In the panel, open Users, then a user, then **Link Telegram**, and open the link on the phone. A code works once.
+
+The bot answers linked, active users only, in a private chat. Nothing is saved before someone presses [Confirm]. Whatever wasn't confirmed waits under "Unfinished operations", in the bot and in the panel. `/health/core` says `telegram: stale` when messages or answers wait longer than 5 minutes.
 
 Two Artisan commands about money:
 

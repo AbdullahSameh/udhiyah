@@ -8,7 +8,6 @@ use App\Domain\Farms\FarmService;
 use App\Domain\Finance\FinancialTransaction;
 use App\Domain\Finance\TransactionType;
 use App\Domain\Reservations\Reservation;
-use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonService;
 use App\Filament\Resources\Customers\Pages\ViewCustomer;
 use App\Filament\Resources\FarmOrders\Pages\ViewFarmOrder;
@@ -27,15 +26,6 @@ beforeEach(function () {
     Storage::fake('receipts');
     $this->actingAs(user());
 });
-
-/** A quarter of a cow of 450 kg at 200, with a fee of 5,000: 22,500 + 1,250 = 23,750. */
-function finalReservation(Season $s, string $phone = '01112345678', string $name = 'أحمد محمد'): Reservation
-{
-    $r = reservation($s, customer($phone, $name));
-    seat($s, [$r]);
-
-    return $r;
-}
 
 function viewRes(Reservation $r): Testable
 {

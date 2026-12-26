@@ -6,13 +6,17 @@ namespace App\Http\Controllers\Health;
 
 use App\Console\Commands\Heartbeat;
 use App\Http\Controllers\Controller;
+use App\Telegram\Transport\OutboxMessage;
+use App\Telegram\Transport\OutboxStatus;
+use App\Telegram\Transport\TelegramUpdate;
+use App\Telegram\Transport\UpdateStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Throwable;
 
-/** Without the database nothing works (503). Without Redis or the scheduler the panel still does. */
+/** Without the database nothing works (503). Without Redis, the scheduler or the bot the panel still does. */
 class CoreHealthController extends Controller
 {
     private const int STALE_AFTER_MINUTES = 5;
@@ -25,6 +29,7 @@ class CoreHealthController extends Controller
             'database' => $database ? 'ok' : 'down',
             'redis' => $this->answers(fn () => Redis::connection('health')->ping()) ? 'ok' : 'down',
             'scheduler' => $database ? $this->scheduler() : 'unknown',
+            'telegram' => $database ? $this->telegram() : 'unknown',
         ];
 
         $status = match (true) {
@@ -45,6 +50,16 @@ class CoreHealthController extends Controller
         } catch (Throwable) {
             return false;
         }
+    }
+
+    /** Messages nobody handled, or answers that don't get out. */
+    private function telegram(): string
+    {
+        $since = now()->subMinutes(self::STALE_AFTER_MINUTES);
+        $isLate = TelegramUpdate::query()->where('status', UpdateStatus::Received)->where('received_at', '<', $since)->exists()
+            || OutboxMessage::query()->where('status', OutboxStatus::Pending)->where('created_at', '<', $since)->exists();
+
+        return $isLate ? 'stale' : 'ok';
     }
 
     private function scheduler(): string

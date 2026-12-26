@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Seasons\Schemas;
 
 use App\Domain\Seasons\Season;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;

@@ -7,7 +7,7 @@ namespace App\Filament\Resources\Farms\Tables;
 use App\Domain\Farms\Farm;
 use App\Domain\Farms\FarmSeasonPrice;
 use App\Filament\Support\Fields;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;

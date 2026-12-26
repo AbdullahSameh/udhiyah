@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Filament\Support;
+namespace App\Presentation;
 
 use App\Domain\Farms\FarmOrder;
 use App\Domain\Farms\FarmOrderPayableDelta;
@@ -64,6 +64,7 @@ final class ImpactLines
             $amount(__('Still to pay to farms: :amount'), $review->farmRemaining),
             $amount(__('Paid too much to farms: :amount'), $review->farmOverpaid),
             $amount(__('Paid to farms without an order: :amount'), $review->farmUnallocated),
+            $count(__('Unfinished operations that were not saved: :count'), $review->unfinishedDrafts),
         ]));
     }
 

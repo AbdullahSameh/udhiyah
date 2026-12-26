@@ -13,7 +13,7 @@ use App\Domain\Reservations\ReservationStatus;
 use App\Domain\Seasons\Season;
 use App\Filament\Resources\Reservations\Actions\ReservationActions;
 use App\Filament\Support\Fields;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;

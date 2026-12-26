@@ -7,7 +7,7 @@ namespace App\Filament\Resources\FinancialAccounts\Schemas;
 use App\Domain\Finance\AccountKind;
 use App\Domain\Finance\AccountService;
 use App\Filament\Support\MoneyFields;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
