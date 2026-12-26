@@ -218,6 +218,7 @@ return [
         'supervisor-telegram' => [
             'connection' => 'redis',
             'queue' => ['telegram'],
+            'sleep' => 0.2, // someone is waiting for the answer
             'balance' => false,
             'minProcesses' => 1,
             'maxProcesses' => 1,
@@ -229,6 +230,7 @@ return [
         'supervisor-outbox' => [
             'connection' => 'redis',
             'queue' => ['outbox'],
+            'sleep' => 0.2, // someone is waiting for the answer
             'balance' => false,
             'minProcesses' => 1,
             'maxProcesses' => 1,
