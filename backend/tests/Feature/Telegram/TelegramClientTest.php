@@ -52,3 +52,9 @@ it('refuses a file over 10 MB before downloading it', function () {
     expect(fn () => app(TelegramClient::class)->download('F1'))->toThrow(TelegramRequestFailed::class);
     Http::assertSentCount(1);
 });
+
+it('keeps one connection to Telegram open for all calls of a worker', function () {
+    $client = app(TelegramClient::class);
+
+    expect(app(TelegramClient::class))->toBe($client)->and($client->connection())->toBe($client->connection());
+});

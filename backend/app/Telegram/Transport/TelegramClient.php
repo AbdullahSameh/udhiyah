@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Telegram\Transport;
 
 use App\Domain\Finance\ReceiptService;
+use Closure;
+use GuzzleHttp\Utils;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
@@ -16,6 +19,8 @@ class TelegramClient
 
     private const int DOWNLOAD_ATTEMPTS = 3;
 
+    private ?Closure $connection = null;
+
     /** The part of the token before the colon. */
     public function botId(): int
     {
@@ -25,7 +30,7 @@ class TelegramClient
     /** @param array<string, mixed> $params */
     public function call(string $method, array $params = [], int $timeout = 15): mixed
     {
-        $response = $this->send(fn () => Http::connectTimeout(5)->timeout($timeout)->asJson()->post(self::HOST.'/bot'.config()->string('telegram.token')."/{$method}", $params));
+        $response = $this->send(fn () => $this->request()->timeout($timeout)->asJson()->post(self::HOST.'/bot'.config()->string('telegram.token')."/{$method}", $params));
 
         if ($response->json('ok') !== true) {
             throw new TelegramRequestFailed(
@@ -48,7 +53,7 @@ class TelegramClient
 
         for ($attempt = 1; ; $attempt++) {
             try {
-                $response = $this->send(fn () => Http::connectTimeout(5)->timeout(20)->get(self::HOST.'/file/bot'.config()->string('telegram.token').'/'.$file['file_path']));
+                $response = $this->send(fn () => $this->request()->timeout(20)->get(self::HOST.'/file/bot'.config()->string('telegram.token').'/'.$file['file_path']));
                 if (! $response->successful()) {
                     throw new TelegramRequestFailed($response->status(), 'download failed');
                 }
@@ -62,6 +67,17 @@ class TelegramClient
                 }
             }
         }
+    }
+
+    /** The same one for every request, so a new connection isn't opened each time: that takes longer than the request itself. */
+    public function connection(): Closure
+    {
+        return $this->connection ??= Utils::chooseHandler()(...);
+    }
+
+    private function request(): PendingRequest
+    {
+        return Http::setHandler($this->connection())->connectTimeout(5);
     }
 
     /** @param callable(): Response $request */

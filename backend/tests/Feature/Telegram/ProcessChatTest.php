@@ -77,3 +77,9 @@ it('has one process for messages and one for answers, everywhere', function (str
     expect($supervisors['supervisor-telegram'])->toMatchArray(['queue' => ['telegram'], 'minProcesses' => 1, 'maxProcesses' => 1])
         ->and($supervisors['supervisor-outbox'])->toMatchArray(['queue' => ['outbox'], 'minProcesses' => 1, 'maxProcesses' => 1]);
 })->with(['production', 'local']);
+
+it('looks for new messages and answers several times a second', function (string $environment) {
+    $supervisors = array_replace_recursive(config('horizon.defaults'), config("horizon.environments.{$environment}"));
+    expect($supervisors['supervisor-telegram']['sleep'] ?? 3)->toBeLessThanOrEqual(0.25)
+        ->and($supervisors['supervisor-outbox']['sleep'] ?? 3)->toBeLessThanOrEqual(0.25);
+})->with(['local', 'production']);
