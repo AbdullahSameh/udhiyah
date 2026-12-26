@@ -10,7 +10,7 @@ use App\Filament\Reports\TransactionRows;
 use App\Filament\Resources\Customers\CustomerResource;
 use App\Filament\Resources\Farms\FarmResource;
 use App\Filament\Resources\Transactions\TransactionResource;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Closure;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;

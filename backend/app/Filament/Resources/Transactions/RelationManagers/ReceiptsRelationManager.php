@@ -7,7 +7,7 @@ namespace App\Filament\Resources\Transactions\RelationManagers;
 use App\Domain\Finance\Receipt;
 use App\Domain\Finance\ReceiptService;
 use App\Filament\Support\RefreshesTogether;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\Action;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;

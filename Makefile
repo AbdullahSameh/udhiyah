@@ -1,7 +1,7 @@
 DC = docker compose -f deploy/docker-compose.dev.yml
 APP = $(DC) exec -T app
 
-.PHONY: install up down sh test pint pint-check stan check artisan composer
+.PHONY: install up down bot restart-workers sh test pint pint-check stan check artisan composer
 
 # First run only: `up` needs the packages, and Horizon needs the app key when it starts.
 install:
@@ -15,6 +15,14 @@ up:
 
 down:
 	$(DC) down
+
+# Fetches messages for the test bot. Stop it with Ctrl+C.
+bot:
+	$(DC) exec app php artisan telegram:poll
+
+# They keep old code in memory: run this after changing code or .env.
+restart-workers:
+	$(DC) restart horizon scheduler
 
 sh:
 	$(DC) exec app bash

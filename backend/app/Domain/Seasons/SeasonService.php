@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Seasons;
 
 use App\Domain\Audit\AuditService;
+use App\Domain\Drafts\OperationDraft;
 use App\Domain\Farms\FarmOrder;
 use App\Domain\Farms\FarmSeasonPrice;
 use App\Domain\Finance\BalanceService;
@@ -144,6 +145,7 @@ final readonly class SeasonService
             slaughterFeeMissing: $season->slaughter_fee_per_cow === null,
             farmPricesMissing: FarmSeasonPrice::query()->where('season_id', $season->id)->whereNull('purchase_price_per_kg')
                 ->whereIn('farm_id', $orders->filter(fn (FarmOrder $o) => $o->agreed_count > 0)->pluck('farm_id'))->count(),
+            unfinishedDrafts: OperationDraft::query()->unfinished()->inSeason($season->id)->count(),
         );
     }
 

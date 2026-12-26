@@ -39,6 +39,10 @@ final readonly class FarmService
 
     public const int MAX_TAG = 50;
 
+    public const int MAX_OWNER_PHONE = 30;
+
+    public const int MAX_LOCATION = 255;
+
     /** Only catches typing mistakes. */
     public const int MAX_AGREED_COUNT = 10_000;
 
@@ -455,7 +459,7 @@ final readonly class FarmService
     {
         return [
             'name' => Text::required($name, 'name', self::MAX_NAME),
-            'phone' => Text::optional($phone, 'phone', 30),
+            'phone' => Text::optional($phone, 'phone', self::MAX_OWNER_PHONE),
             'notes' => Text::optional($notes, 'notes', Text::MAX_NOTES),
         ];
     }
@@ -465,7 +469,7 @@ final readonly class FarmService
     {
         return [
             'name' => Text::required($name, 'name', self::MAX_NAME),
-            'location' => Text::optional($location, 'location', 255),
+            'location' => Text::optional($location, 'location', self::MAX_LOCATION),
             'notes' => Text::optional($notes, 'notes', Text::MAX_NOTES),
         ];
     }

@@ -11,12 +11,14 @@ enum NavigationGroup implements HasLabel
 {
     case Money;
     case Reports;
+    case Settings;
 
     public function getLabel(): string
     {
         return match ($this) {
             self::Money => __('Money'),
             self::Reports => __('Reports'),
+            self::Settings => __('Settings'),
         };
     }
 }

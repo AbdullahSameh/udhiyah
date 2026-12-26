@@ -8,7 +8,7 @@ use App\Domain\Groups\CowGroup;
 use App\Domain\Groups\GroupAllocationService;
 use App\Domain\Pricing\AllocationSplit;
 use App\Domain\Pricing\ChargeCalculator;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Closure;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;

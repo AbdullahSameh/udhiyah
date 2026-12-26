@@ -12,7 +12,7 @@ use App\Domain\Shared\ActorContext;
 use App\Filament\Support\DomainAction;
 use App\Filament\Support\Fields;
 use App\Filament\Support\RefreshesTogether;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Forms\Components\Select;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;

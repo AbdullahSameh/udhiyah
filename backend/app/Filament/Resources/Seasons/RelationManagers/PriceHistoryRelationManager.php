@@ -6,7 +6,7 @@ namespace App\Filament\Resources\Seasons\RelationManagers;
 
 use App\Domain\Seasons\SeasonPriceChange;
 use App\Filament\Support\RefreshesTogether;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;

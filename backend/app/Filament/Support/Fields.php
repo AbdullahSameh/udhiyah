@@ -9,6 +9,7 @@ use App\Domain\Farms\Farm;
 use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonService;
 use App\Domain\Seasons\SeasonStatus;
+use App\Presentation\Show;
 use App\Support\Digits;
 use App\Support\Exceptions\InvalidValue;
 use App\Support\Money;

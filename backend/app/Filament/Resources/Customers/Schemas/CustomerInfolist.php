@@ -6,7 +6,7 @@ namespace App\Filament\Resources\Customers\Schemas;
 
 use App\Domain\Customers\Customer;
 use App\Filament\Support\BalanceLines;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;

@@ -8,7 +8,7 @@ use App\Domain\Farms\Cow;
 use App\Domain\Pricing\ChargeCalculator;
 use App\Filament\Resources\FarmOrders\Actions\CowActions;
 use App\Filament\Support\RefreshesTogether;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\ActionGroup;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;

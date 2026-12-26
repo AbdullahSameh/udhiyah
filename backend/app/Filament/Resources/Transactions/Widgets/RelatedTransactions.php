@@ -10,7 +10,7 @@ use App\Domain\Finance\PaymentAllocation;
 use App\Domain\Reservations\Reservation;
 use App\Filament\Resources\Transactions\Tables\TransactionsTable;
 use App\Filament\Support\RefreshesTogether;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use App\Support\Money;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;

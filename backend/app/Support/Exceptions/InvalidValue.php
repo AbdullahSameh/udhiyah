@@ -26,7 +26,17 @@ final class InvalidValue extends UserFacingException
         return self::make('invalid_weight', ['value' => $value]);
     }
 
-    public static function count(int $value, int $max): self
+    public static function date(string $value): self
+    {
+        return self::make('invalid_date', ['value' => $value]);
+    }
+
+    public static function email(string $value): self
+    {
+        return self::make('invalid_email', ['value' => $value]);
+    }
+
+    public static function count(int|string $value, int $max): self
     {
         return self::make('invalid_count', ['value' => $value, 'max' => $max]);
     }

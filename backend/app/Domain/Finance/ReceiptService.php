@@ -60,31 +60,25 @@ final readonly class ReceiptService
         $mime = $this->type($temporaryPath);
         $sha256 = (string) hash_file('sha256', $temporaryPath);
 
-        return Transactions::run(function () use ($actor, $tx, $temporaryPath, $acceptDuplicate, $mime, $sha256): Receipt {
-            FinanceLocks::in($tx->season_id)->transaction($tx)->take();
-            $sameFile = Receipt::query()->with('transaction')->whereHas('attachment', fn ($query) => $query->where('sha256', $sha256))->orderBy('id')->get();
-            $existing = $sameFile->firstWhere('transaction_id', $tx->id);
-            if ($existing !== null) {
-                return $existing;
-            }
-            $others = $sameFile->reject(fn (Receipt $receipt) => $receipt->transaction->isReversed());
-            if ($others->isNotEmpty() && ! $acceptDuplicate) {
-                throw new ReceiptAlreadyUsed(array_values($others->map(fn (Receipt $receipt) => $receipt->transaction->reference)->all()));
-            }
+        return Transactions::run(fn (): Receipt => $this->existing($tx, $sha256, $acceptDuplicate)
+            ?? $this->link($actor, $tx, $this->save($actor, $temporaryPath, $mime, $sha256)));
+    }
 
-            [$extension, $kind] = self::TYPES[$mime];
-            $attachment = Attachment::create([
-                'disk' => self::DISK,
-                'path' => $this->store($temporaryPath, $extension),
-                'mime' => $mime,
-                'size' => (int) filesize($temporaryPath),
-                'sha256' => $sha256,
-                'kind' => $kind,
-                'uploaded_by_user_id' => $actor->user->id,
-            ]);
+    /** Keeps a file until it is known which transaction it proves. It is linked with attachStored(). */
+    public function store(ActorContext $actor, string $temporaryPath): Attachment
+    {
+        $actor->assertActive();
+        $mime = $this->type($temporaryPath);
 
-            return $this->link($actor, $tx, $attachment);
-        });
+        return Transactions::run(fn (): Attachment => $this->save($actor, $temporaryPath, $mime, (string) hash_file('sha256', $temporaryPath)));
+    }
+
+    /** The same rules as attach(), for a file that is already stored. */
+    public function attachStored(ActorContext $actor, FinancialTransaction $tx, Attachment $attachment, bool $acceptDuplicate = false): Receipt
+    {
+        $actor->assertActive();
+
+        return Transactions::run(fn (): Receipt => $this->existing($tx, $attachment->sha256, $acceptDuplicate) ?? $this->link($actor, $tx, $attachment));
     }
 
     /** @internal Only for CorrectionService: what proved the original also proves its replacement. */
@@ -112,7 +106,39 @@ final readonly class ReceiptService
         return array_key_exists($mime, self::TYPES) ? $mime : throw new InvalidReceiptFile;
     }
 
-    private function store(string $temporaryPath, string $extension): string
+    /** This file on this transaction already, if it is. Asks when it proves another one. Takes the locks for linking it. */
+    private function existing(FinancialTransaction $tx, string $sha256, bool $acceptDuplicate): ?Receipt
+    {
+        FinanceLocks::in($tx->season_id)->transaction($tx)->take();
+        $sameFile = Receipt::query()->with('transaction')->whereHas('attachment', fn ($query) => $query->where('sha256', $sha256))->orderBy('id')->get();
+        $existing = $sameFile->firstWhere('transaction_id', $tx->id);
+        if ($existing !== null) {
+            return $existing;
+        }
+        $others = $sameFile->reject(fn (Receipt $receipt) => $receipt->transaction->isReversed());
+        if ($others->isNotEmpty() && ! $acceptDuplicate) {
+            throw new ReceiptAlreadyUsed(array_values($others->map(fn (Receipt $receipt) => $receipt->transaction->reference)->all()));
+        }
+
+        return null;
+    }
+
+    private function save(ActorContext $actor, string $temporaryPath, string $mime, string $sha256): Attachment
+    {
+        [$extension, $kind] = self::TYPES[$mime];
+
+        return Attachment::create([
+            'disk' => self::DISK,
+            'path' => $this->put($temporaryPath, $extension),
+            'mime' => $mime,
+            'size' => (int) filesize($temporaryPath),
+            'sha256' => $sha256,
+            'kind' => $kind,
+            'uploaded_by_user_id' => $actor->user->id,
+        ])->refresh();
+    }
+
+    private function put(string $temporaryPath, string $extension): string
     {
         $disk = Storage::disk(self::DISK);
         $path = BusinessDate::today()->format('Y/m').'/'.strtolower((string) Str::ulid()).".{$extension}";

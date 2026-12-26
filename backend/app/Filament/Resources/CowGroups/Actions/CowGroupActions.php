@@ -12,7 +12,7 @@ use App\Domain\Reservations\ReservationStatus;
 use App\Domain\Shared\ActorContext;
 use App\Filament\Support\DomainAction;
 use App\Filament\Support\Fields;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 

@@ -8,7 +8,7 @@ use App\Domain\Customers\Customer;
 use App\Domain\Farms\FarmInstallment;
 use App\Domain\Farms\FarmOrder;
 use App\Domain\Finance\AllocationLine;
-use App\Domain\Finance\Exceptions\AllocationExceedsPayment;
+use App\Domain\Finance\AllocationLines;
 use App\Domain\Finance\FinancialAccount;
 use App\Domain\Finance\Movement;
 use App\Domain\Finance\PaymentMethod;
@@ -16,6 +16,7 @@ use App\Domain\Finance\ReceiptService;
 use App\Domain\Reservations\Reservation;
 use App\Domain\Reservations\ReservationStatus;
 use App\Domain\Shared\BusinessDate;
+use App\Presentation\Show;
 use App\Support\Exceptions\InvalidValue;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
@@ -179,19 +180,10 @@ final class MoneyFields
      */
     public static function toLines(array $data): array
     {
-        $rows = array_values($data['allocations'] ?? []);
-        $typed = array_map(fn (array $row) => self::tryAmount($row['amount'] ?? null), $rows);
-        $rest = Money::parsePositive((string) $data['amount'])->minus(Money::sum(array_filter($typed)));
-        $lines = [];
-        foreach ($rows as $index => $row) {
-            if ($typed[$index] === null && ($rest->isZero() || $rest->isNegative())) {
-                throw new AllocationExceedsPayment;
-            }
-            $lines[] = new AllocationLine(self::toTarget($row), $typed[$index] ?? $rest);
-            $rest = $typed[$index] === null ? Money::zero() : $rest;
-        }
-
-        return $lines;
+        return AllocationLines::resolve(Money::parsePositive((string) $data['amount']), array_map(
+            fn (array $row) => ['target' => self::toTarget($row), 'amount' => self::tryAmount($row['amount'] ?? null)],
+            array_values($data['allocations'] ?? []),
+        ));
     }
 
     public static function targetKey(FarmOrder|FarmInstallment $target): string
@@ -229,7 +221,7 @@ final class MoneyFields
     }
 
     /** Only appears with the question it answers, and stays once it is ticked. */
-    private static function confirmation(string $name, string $label): Checkbox
+    public static function confirmation(string $name, string $label): Checkbox
     {
         return Checkbox::make($name)->label($label)->columnSpanFull()
             ->visible(fn (Checkbox $component, Component $livewire): bool => $component->getRawState() === true

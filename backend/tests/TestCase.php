@@ -28,5 +28,7 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         Http::preventStrayRequests();
+        // Built here, so no scanner takes it for a real token.
+        config(['telegram' => ['token' => '123456789:'.str_repeat('x', 35), 'username' => 'udhiyah_test_bot', 'webhook_path' => 'hook-path', 'webhook_secret' => 'hook-secret']]);
     }
 }

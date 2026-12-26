@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use App\Support\Money;
 use App\Support\ShareFraction;
 use App\Support\WeightKg;

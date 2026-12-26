@@ -10,7 +10,7 @@ use App\Domain\Groups\GroupMember;
 use App\Domain\Groups\GroupStatus;
 use App\Domain\Seasons\Season;
 use App\Filament\Support\Fields;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use App\Support\ShareFraction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;

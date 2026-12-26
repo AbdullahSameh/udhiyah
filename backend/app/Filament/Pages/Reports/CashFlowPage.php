@@ -14,7 +14,7 @@ use App\Domain\Reports\ReportService;
 use App\Filament\Reports\ReportColumn;
 use App\Filament\Reports\ReportTable;
 use App\Filament\Support\Fields;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Forms\Components\DatePicker;

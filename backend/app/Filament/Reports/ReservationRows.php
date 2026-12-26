@@ -9,7 +9,7 @@ use App\Domain\Finance\ReservationBalance;
 use App\Domain\Pricing\ChargeResult;
 use App\Domain\Reservations\Reservation;
 use App\Filament\Resources\Reservations\ReservationResource;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Collection;
 

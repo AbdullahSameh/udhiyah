@@ -6,6 +6,8 @@ namespace App\Domain\Shared;
 
 use App\Domain\Customers\Exceptions\PhoneAlreadyRegistered;
 use App\Domain\Customers\Exceptions\PhoneLimitReached;
+use App\Domain\Drafts\Exceptions\DraftNotOpen;
+use App\Domain\Drafts\Exceptions\DraftSeasonFixed;
 use App\Domain\Farms\Exceptions\DuplicateCowTag;
 use App\Domain\Finance\Exceptions\AccountNameTaken;
 use App\Domain\Finance\Exceptions\AllocationExceedsPayment;
@@ -20,6 +22,8 @@ use App\Domain\Groups\Exceptions\ParticipantLimitReached;
 use App\Domain\Groups\Exceptions\ReservationAlreadyGrouped;
 use App\Domain\Seasons\Exceptions\SeasonYearTaken;
 use App\Domain\Shared\Exceptions\ConcurrentModification;
+use App\Domain\Users\Exceptions\EmailTaken;
+use App\Domain\Users\Exceptions\TelegramAccountTaken;
 use App\Support\Exceptions\UserFacingException;
 use Illuminate\Database\QueryException;
 
@@ -39,6 +43,8 @@ final class DatabaseErrorMapper
         'UD030' => AllocationExceedsPayment::class,
         'UD031' => InvalidAllocationTarget::class,
         'UD033' => AllocationsFixed::class,
+        'UD040' => DraftNotOpen::class,
+        'UD041' => DraftSeasonFixed::class,
     ];
 
     /** @var array<string, class-string<UserFacingException>> by the name of a unique constraint or index */
@@ -53,6 +59,10 @@ final class DatabaseErrorMapper
         'seasons_single_current' => ConcurrentModification::class,
         'financial_accounts_name_unique' => AccountNameTaken::class,
         'financial_transactions_reverses_tx_id_unique' => AlreadyReversed::class,
+        'users_email_unique' => EmailTaken::class,
+        'telegram_links_user_id_unique' => TelegramAccountTaken::class,
+        'telegram_links_telegram_user_id_unique' => TelegramAccountTaken::class,
+        'telegram_link_codes_user_id_unique' => ConcurrentModification::class,
         'financial_transactions_idempotency_key_unique' => OperationKeyReused::class,
     ];
 

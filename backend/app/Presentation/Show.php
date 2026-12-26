@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Filament\Support;
+namespace App\Presentation;
 
 use App\Domain\Finance\AccountKind;
 use App\Domain\Finance\AllocationStatus;
@@ -21,12 +21,13 @@ use App\Domain\Pricing\NotFinalizedReason;
 use App\Domain\Reservations\ReservationStatus;
 use App\Domain\Seasons\SeasonPriceField;
 use App\Domain\Seasons\SeasonStatus;
+use App\Models\User;
 use App\Support\Money;
 use App\Support\ShareFraction;
 use App\Support\WeightKg;
 use Carbon\CarbonInterface;
 
-/** How the panel writes values. An unknown amount is always said in words, never shown as 0. */
+/** How the panel and the bot write values. An unknown amount is always said in words, never shown as 0. */
 final class Show
 {
     public static function money(?Money $amount): string
@@ -227,6 +228,11 @@ final class Show
     public static function accountStatus(FinancialAccount $account): string
     {
         return $account->is_active ? __('In use') : __('Not in use');
+    }
+
+    public static function userStatus(User $user): string
+    {
+        return $user->is_active ? __('Can sign in') : __('Deactivated');
     }
 
     public static function allocationStatus(AllocationStatus $status): string

@@ -6,7 +6,7 @@ namespace App\Filament\Resources\FinancialAccounts\Tables;
 
 use App\Domain\Finance\BalanceService;
 use App\Domain\Finance\FinancialAccount;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;

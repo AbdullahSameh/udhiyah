@@ -6,7 +6,7 @@ namespace App\Filament\Resources\Seasons\Tables;
 
 use App\Domain\Seasons\Season;
 use App\Filament\Resources\Seasons\Actions\SeasonActions;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;

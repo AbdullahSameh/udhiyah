@@ -12,7 +12,7 @@ use App\Filament\Resources\Transactions\RelationManagers\ReceiptsRelationManager
 use App\Filament\Resources\Transactions\Schemas\TransactionInfolist;
 use App\Filament\Resources\Transactions\Tables\TransactionsTable;
 use App\Filament\Support\NavigationGroup;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;

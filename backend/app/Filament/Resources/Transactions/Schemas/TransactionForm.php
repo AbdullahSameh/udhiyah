@@ -21,7 +21,7 @@ use App\Domain\Seasons\Season;
 use App\Domain\Shared\BusinessDate;
 use App\Filament\Support\Fields;
 use App\Filament\Support\MoneyFields;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use App\Support\Text;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;

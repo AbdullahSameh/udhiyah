@@ -5,8 +5,8 @@ declare(strict_types=1);
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 
-it('has an Arabic translation for every panel label and no Arabic text in code', function () {
-    $files = collect(File::allFiles(app_path('Filament')))->map->getContents();
+it('has an Arabic translation for every label of the panel and the bot, and no Arabic text in code', function () {
+    $files = collect(File::allFiles(array_filter([app_path('Filament'), app_path('Presentation'), app_path('Telegram')], is_dir(...))))->map->getContents();
     $labels = $files->flatMap(fn ($c) => preg_match_all("/__\(\s*'((?:[^'\\\\]|\\\\.)+)'/", $c, $m) ? $m[1] : []);
     expect($labels)->not->toBeEmpty()
         ->and($labels->diff(array_keys(json_decode(File::get(lang_path('ar.json')), true)))->values()->all())->toBe([])

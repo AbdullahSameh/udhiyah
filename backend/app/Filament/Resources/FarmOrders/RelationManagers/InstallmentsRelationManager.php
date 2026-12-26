@@ -9,7 +9,7 @@ use App\Domain\Finance\BalanceService;
 use App\Domain\Finance\InstallmentBalance;
 use App\Filament\Resources\FarmOrders\Actions\FarmOrderActions;
 use App\Filament\Support\RefreshesTogether;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\ActionGroup;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;

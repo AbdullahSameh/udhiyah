@@ -38,7 +38,9 @@
         },
         "files": [
             "tests/Support/Builders.php",
-            "tests/Support/Concurrency.php"
+            "tests/Support/Concurrency.php",
+            "tests/Support/TelegramBuilders.php",
+            "tests/Support/DraftBuilders.php"
         ]
     },
     "scripts": {

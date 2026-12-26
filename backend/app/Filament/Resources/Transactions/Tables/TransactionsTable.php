@@ -13,7 +13,7 @@ use App\Domain\Seasons\Season;
 use App\Filament\Reports\TransactionRows;
 use App\Filament\Resources\Transactions\TransactionResource;
 use App\Filament\Support\Fields;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Columns\TextColumn;

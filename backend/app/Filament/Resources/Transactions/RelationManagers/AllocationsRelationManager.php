@@ -11,7 +11,7 @@ use App\Filament\Resources\FarmOrders\FarmOrderResource;
 use App\Filament\Resources\Reservations\ReservationResource;
 use App\Filament\Resources\Transactions\Actions\TransactionActions;
 use App\Filament\Support\RefreshesTogether;
-use App\Filament\Support\Show;
+use App\Presentation\Show;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;

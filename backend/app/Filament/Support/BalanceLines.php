@@ -13,6 +13,7 @@ use App\Domain\Finance\FarmSummary;
 use App\Domain\Finance\ReservationBalance;
 use App\Domain\Reservations\Reservation;
 use App\Domain\Seasons\Season;
+use App\Presentation\Show;
 use Closure;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;

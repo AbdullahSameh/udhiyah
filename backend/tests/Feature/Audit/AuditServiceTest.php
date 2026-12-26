@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Audit\AuditService;
+use App\Domain\Drafts\DraftType;
 use App\Domain\Shared\ActorContext;
 
 it('records actor, channel, entity, diff and reason', function () {
@@ -13,8 +14,15 @@ it('records actor, channel, entity, diff and reason', function () {
 });
 it('records the Telegram draft and the time', function () {
     $this->freezeSecond();
-    $log = app(AuditService::class)->record(ActorContext::telegram(user(), 950), 'x', 'season', null);
+    $draft = draft(DraftType::CustomerCreate);
+    $log = app(AuditService::class)->record(ActorContext::telegram(user(), $draft->id), 'x', 'season', null);
     expect($log->created_at->equalTo(now()))->toBeTrue()
-        ->and($log->fresh())->channel->toBe('telegram')->draft_id->toBe(950)->entity_id->toBeNull()
+        ->and($log->fresh())->channel->toBe('telegram')->draft_id->toBe($draft->id)->entity_id->toBeNull()
         ->and($log->fresh()->created_at->equalTo(now()))->toBeTrue();
+});
+
+it('records what the system did by itself, without a user', function () {
+    $log = app(AuditService::class)->recordSystem('draft.expired', 'operation_draft', 5, ['version' => 1]);
+
+    expect($log->refresh())->actor_user_id->toBeNull()->channel->toBe('system')->entity_id->toBe(5)->after->toBe(['version' => 1]);
 });

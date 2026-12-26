@@ -25,5 +25,7 @@ final readonly class SeasonReview
         public bool $slaughterFeeMissing,
         /** Farms with an order but no price. */
         public int $farmPricesMissing,
+        /** Started for this season and neither saved nor cancelled. */
+        public int $unfinishedDrafts,
     ) {}
 }
