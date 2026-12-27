@@ -95,6 +95,8 @@ dc run --rm migrate php artisan migrate:status --pending=1 >/dev/null 2>&1 || CH
 touch "$LOCK" # watch.sh stays quiet
 step "stopping"
 STAGE=stopped
+# Otherwise it goes on with what it does every ten seconds until the minute is over.
+dc exec -T scheduler php artisan schedule:interrupt >/dev/null 2>&1 || true
 dc stop scheduler || go_back "the scheduler doesn't stop"
 dc stop horizon || go_back "horizon doesn't stop"
 dc stop app || go_back "the app doesn't stop"

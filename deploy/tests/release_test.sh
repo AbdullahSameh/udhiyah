@@ -10,6 +10,7 @@ run deploy/release.sh
 ok "succeeds" same $CODE 0
 ok "builds before it stops anything" before "build app web" "stop"
 ok "stops the scheduler, then the workers" before "stop scheduler" "stop horizon"
+ok "tells the scheduler to finish before it stops it" before "schedule:interrupt" "stop scheduler"
 ok "stops the workers before the app" before "stop horizon" "stop app"
 ok "makes a backup after stopping" before "stop app" "pg_dump"
 ok "makes the backup before the migrations" before "pg_dump" "migrate --force"
