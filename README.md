@@ -87,7 +87,7 @@ install -m 600 deploy/prod.env.example deploy/prod.env   # then fill it in
 deploy/release.sh
 ```
 
-`deploy/nginx-site.example.conf` is the site for nginx; Certbot adds HTTPS. Users are made with `app:create-user`, as above but with `-f deploy/docker-compose.prod.yml --env-file deploy/prod.env`, and `telegram:webhook set` connects the live bot. Never use its token on another computer.
+`deploy/nginx-site.example.conf` is the site for nginx; Certbot adds HTTPS. Users are made with `docker exec -it udhiyah-prod-app-1 php artisan app:create-user you@example.com --name="Your name"`, and `telegram:webhook set` connects the live bot. Never use its token on another computer.
 
 | Script | What it does |
 |---|---|
