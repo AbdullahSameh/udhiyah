@@ -40,6 +40,7 @@
             "tests/Support/Builders.php",
             "tests/Support/Concurrency.php",
             "tests/Support/TelegramBuilders.php",
+            "tests/Support/GroupBuilders.php",
             "tests/Support/DraftBuilders.php"
         ]
     },

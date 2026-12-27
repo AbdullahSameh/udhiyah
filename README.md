@@ -51,7 +51,20 @@ Development uses a **test** bot, never the live one.
 3. Run `make restart-workers`, then `make bot` and leave it running. It fetches messages, so no public address is needed.
 4. In the panel, open Users, then a user, then **Link Telegram**, and open the link on the phone. A code works once.
 
-The bot answers linked, active users only, in a private chat. Nothing is saved before someone presses [Confirm]. Whatever wasn't confirmed waits under "Unfinished operations", in the bot and in the panel. `/health/core` says `telegram: stale` when messages or answers wait longer than 5 minutes.
+The bot answers linked, active users only, in a private chat and in the one linked team group. Nothing is saved before someone presses [Confirm]. Whatever wasn't confirmed waits under "Unfinished operations", in the bot and in the panel. `/health/core` says `telegram: stale` when messages or answers wait longer than 5 minutes.
+
+### The team group
+
+One private Telegram group in which everybody hears what was saved, and writes payments and reservations. Set it up once:
+
+1. In @BotFather send `/setprivacy`, choose the bot, then **Disable**. Otherwise the bot can't read what people write in the group. If it is in the group already, remove it and add it again.
+2. Create a private group with the users of the system only, and hide the chat history from new members.
+3. In the panel, open **Team group**, press **Link a group** and open the link. Leave the bot an ordinary member, and write under your own name.
+4. Pin the first message of the bot.
+
+What was saved before the group was linked isn't posted. Ordinary talk and photos that belong to no operation aren't kept. When someone who isn't a user joins, nothing is posted or taken until they have left. The group is checked every 5 minutes, or at once with `make artisan ARGS="telegram:check-group"`. Don't run `app:demo-season` while a group is linked: everything it saves would be posted there.
+
+The scheduler does all of this. After changing the code, run `make restart-workers`.
 
 Two Artisan commands about money:
 

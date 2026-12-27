@@ -6,6 +6,7 @@ namespace App\Domain\Users;
 
 use App\Domain\Audit\AuditService;
 use App\Domain\Shared\ActorContext;
+use App\Domain\Shared\OneTimeCode;
 use App\Domain\Shared\Transactions;
 use App\Domain\Users\Exceptions\LinkCodeInvalid;
 use App\Domain\Users\Exceptions\TelegramAccountTaken;
@@ -14,27 +15,17 @@ use App\Models\User;
 /** One Telegram account per user, and one user per Telegram account. */
 final readonly class TelegramLinkService
 {
-    public const int CODE_MINUTES = 15;
-
-    private const int CODE_LENGTH = 8;
-
-    /** Without 0, O, 1, I and L, which look alike. */
-    private const string CODE_CHARACTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-
     public function __construct(private AuditService $audit) {}
 
     /** The code is returned once and can't be read again. A new one replaces the old one. */
     public function issueCode(ActorContext $actor, User $user): string
     {
         $actor->assertActive();
-        $code = '';
-        for ($i = 0; $i < self::CODE_LENGTH; $i++) {
-            $code .= self::CODE_CHARACTERS[random_int(0, strlen(self::CODE_CHARACTERS) - 1)];
-        }
+        $code = OneTimeCode::new();
 
         Transactions::run(fn () => TelegramLinkCode::query()->updateOrCreate(
             ['user_id' => $user->id],
-            ['code_hash' => self::hash($code), 'expires_at' => now()->addMinutes(self::CODE_MINUTES)],
+            ['code_hash' => OneTimeCode::hash($code), 'expires_at' => now()->addMinutes(OneTimeCode::MINUTES)],
         ));
 
         return $code;
@@ -43,7 +34,7 @@ final readonly class TelegramLinkService
     public function link(string $code, int $telegramUserId, ?string $telegramName): TelegramLink
     {
         return Transactions::run(function () use ($code, $telegramUserId, $telegramName): TelegramLink {
-            $issued = TelegramLinkCode::query()->with('user')->where('code_hash', self::hash($code))->lockForUpdate()->first();
+            $issued = TelegramLinkCode::query()->with('user')->where('code_hash', OneTimeCode::hash($code))->lockForUpdate()->first();
 
             if ($issued === null || $issued->expires_at->isPast() || ! $issued->user->is_active) {
                 throw new LinkCodeInvalid;
@@ -85,10 +76,5 @@ final readonly class TelegramLinkService
         $user = TelegramLink::query()->with('user')->firstWhere('telegram_user_id', $telegramUserId)?->user;
 
         return $user?->is_active === true ? $user : null;
-    }
-
-    private static function hash(string $code): string
-    {
-        return hash('sha256', strtoupper(trim($code)));
     }
 }

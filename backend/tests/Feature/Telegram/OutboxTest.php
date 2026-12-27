@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Domain\Drafts\DraftService;
 use App\Telegram\Jobs\SendTelegramOutbox;
 use App\Telegram\Screens\Button;
 use App\Telegram\Screens\Message;
 use App\Telegram\Transport\OutboxMessage;
 use App\Telegram\Transport\OutboxStatus;
+use App\Telegram\Transport\SendOptions;
 use App\Telegram\Transport\TelegramOutbox;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -156,4 +158,36 @@ it('cuts a text that is too long at the end of a line', function () {
     expect(mb_strlen($message->text))->toBeLessThanOrEqual(4096)->toBeGreaterThan(4000)
         ->and($message->text)->toEndWith("سطر من عشرة\n…")
         ->and((new Message('قصير'))->text)->toBe('قصير');
+});
+
+it('writes a silent, protected reply that belongs to a draft', function () {
+    $draft = app(DraftService::class)->open(actor(), null, sourceText: 'x');
+    $message = new Message('نص', [[Button::link('افتح', 'https://t.me/x?start=TX-0001')]]);
+
+    $row = outbox()->send(-1001, $message, 'k1', new SendOptions(silent: true, protected: true, replyTo: 7, draftId: $draft->id));
+
+    expect($row->draft_id)->toBe($draft->id)->and($row->payload)->toMatchArray([
+        'disable_notification' => true, 'protect_content' => true, 'reply_parameters' => ['message_id' => 7, 'allow_sending_without_reply' => true],
+        'reply_markup' => ['inline_keyboard' => [[['text' => 'افتح', 'url' => 'https://t.me/x?start=TX-0001']]]],
+    ])->and(outbox()->send(-1001, new Message('آخر'), 'k1')->id)->toBe($row->id)->and(OutboxMessage::count())->toBe(1);
+});
+
+it('lets everything that points to a message follow it when it had to be sent again', function () {
+    Http::fake(['*/editMessageText' => Http::response(['ok' => false, 'description' => 'Bad Request: message to edit not found'], 400),
+        '*/sendMessage' => Http::sequence()->push(sentOk(5))->push(sentOk(9))]);
+    $sent = outbox()->send(1001, new Message('one'), 'k1');
+    sendOutbox();
+    outbox()->edit(1001, 5, new Message('two'), 'k2');
+    sendOutbox();
+
+    expect($sent->fresh()->telegram_message_id)->toBe(9);
+});
+
+it('keeps a message in a group protected when it has to be sent again', function () {
+    linkTeamGroup(user());
+    Http::fake(['*/editMessageText' => Http::response(['ok' => false, 'description' => 'Bad Request: message to edit not found'], 400), '*/sendMessage' => Http::response(sentOk(9))]);
+    outbox()->edit(TEAM_CHAT, 5, new Message('two'), 'k2');
+    sendOutbox();
+
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/sendMessage') && $r['protect_content'] === true);
 });

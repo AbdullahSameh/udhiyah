@@ -26,4 +26,8 @@ enum DraftAction: string
     case Split = 'l';
     /** After saving: the second number of the message. */
     case AddPhone = 'h';
+    /** In the group: the bot took talk for an operation. */
+    case NotAnOperation = 'z';
+    /** In the group: whether the photo that was sent is the receipt of this operation. */
+    case HeldPhoto = 'r';
 }

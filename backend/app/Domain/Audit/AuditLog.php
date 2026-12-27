@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $after
  * @property string|null $reason
  * @property int|null $draft_id
+ * @property int|null $operation_id the same for everything one transaction wrote; null for entries from before M3.1
  * @property Carbon $created_at
  */
 #[Unguarded]

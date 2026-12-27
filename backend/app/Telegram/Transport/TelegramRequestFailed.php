@@ -9,8 +9,11 @@ use RuntimeException;
 /** Made without the original exception: its text has the address of the request, and that contains the token. */
 final class TelegramRequestFailed extends RuntimeException
 {
-    /** @param int $status the HTTP status, or 0 when Telegram wasn't reached */
-    public function __construct(public readonly int $status, public readonly string $description, public readonly ?int $retryAfter = null)
+    /**
+     * @param  int  $status  the HTTP status, or 0 when Telegram wasn't reached
+     * @param  int|null  $migratedTo  the new id of a group that became a supergroup
+     */
+    public function __construct(public readonly int $status, public readonly string $description, public readonly ?int $retryAfter = null, public readonly ?int $migratedTo = null)
     {
         parent::__construct("Telegram: {$status} {$description}");
     }

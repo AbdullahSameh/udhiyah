@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Telegram\Conversation;
 
 use App\Models\User;
+use App\Telegram\Group\GroupHandler;
 use App\Telegram\Screens\Message;
 use App\Telegram\Screens\ScreenCode;
 use App\Telegram\Screens\ScreenRegistry;
@@ -26,11 +27,17 @@ class UpdateHandler
         private readonly ScreenRegistry $screens,
         private readonly TelegramOutbox $outbox,
         private readonly TelegramClient $telegram,
+        private readonly GroupHandler $group,
     ) {}
 
     /** Runs inside the transaction that also marks the update as processed: no HTTP here. */
     public function handle(TelegramUpdate $update, ?string $file = null): void
     {
+        if (AccessGate::isGroup($update)) {
+            $this->group->handle($update, $file);
+
+            return;
+        }
         $user = $this->gate->check($update);
         // The worker stays alive: the language of one user must not remain for the next.
         if ($user !== null) {
@@ -49,8 +56,13 @@ class UpdateHandler
     /** Runs before the transaction. Returns the path of a downloaded file. */
     public function prepare(TelegramUpdate $update): ?string
     {
-        $fileId = $update->fileId();
-        if ($fileId === null || $update->fileIsTooBig() || $this->gate->check($update) === null) {
+        $isForUs = AccessGate::isGroup($update) || $this->gate->check($update) !== null;
+        $fileId = match (true) {
+            ! $isForUs => null,
+            AccessGate::isGroup($update) => $this->group->fileId($update),
+            default => $update->fileIsTooBig() ? null : $update->fileId(),
+        };
+        if ($fileId === null) {
             return null;
         }
         try {

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Seasons\Season;
+use App\Domain\Users\TelegramLink;
 use App\Domain\Users\TelegramLinkService;
 use App\Domain\Users\UserService;
 use App\Models\User;
@@ -69,6 +70,13 @@ function fakeTelegram(): void
         return match (true) {
             str_ends_with($url, '/getFile') => Http::response(['ok' => true, 'result' => ['file_path' => 'photos/'.$request['file_id']]]),
             str_contains($url, '/file/bot') => Cache::has('telegram-file:'.basename($url)) ? Http::response(base64_decode((string) Cache::get('telegram-file:'.basename($url)))) : Http::response('', 500),
+            str_ends_with($url, '/getMe') => Http::response(['ok' => true, 'result' => ['id' => 1, 'can_read_all_group_messages' => ! Cache::has('telegram-privacy')]]),
+            str_ends_with($url, '/getChatMember') => Cache::has('telegram-member-error') ? Http::response(['ok' => false, 'description' => Cache::get('telegram-member-error')], 400)
+                : Http::response(['ok' => true, 'result' => ['status' => in_array($request['user_id'], Cache::get('telegram-absent', []), true) ? 'left' : 'member']]),
+            str_ends_with($url, '/getChatMemberCount') => Cache::has('telegram-members-error') ? Http::response(['ok' => false, 'description' => Cache::get('telegram-members-error')], str_contains(Cache::get('telegram-members-error'), 'Forbidden') ? 403 : 502)
+                : Http::response(['ok' => true, 'result' => Cache::get('telegram-members') ?? TelegramLink::count() + 1]),
+            Cache::has('telegram-refuses') && $request['chat_id'] === TEAM_CHAT => Http::response(Cache::get('telegram-refuses'), Cache::get('telegram-refuses')['error_code']),
+            str_ends_with($url, '/editMessageText') => Http::response(['ok' => true, 'result' => ['message_id' => $request['message_id']]]),
             default => Http::response(['ok' => true, 'result' => ['message_id' => ++$id]]),
         };
     }]);
@@ -82,7 +90,8 @@ function nextUpdateId(): int
 /** Stores an update and, as the queue runs at once in tests, handles it. */
 function receive(array $update): void
 {
-    app(UpdateStore::class)->store($update);
+    // Every update is its own transaction outside of tests.
+    separately(fn () => app(UpdateStore::class)->store($update));
 }
 
 function strangerSays(int $telegramUserId, string $text): void

@@ -47,7 +47,7 @@ it('refuses a second season for a year on the field, also in Arabic digits', fun
     livewire(CreateSeason::class)->fillForm(['name' => 'مكرر', 'year' => '٢٠٢٧'])->call('create')->assertHasFormErrors(['year']);
     livewire(CreateSeason::class)->fillForm(['name' => 'جديد', 'year' => '٢٠٢٨'])->call('create')->assertHasNoFormErrors();
     livewire(CreateSeason::class)->fillForm(['name' => 'بعيد', 'year' => '20299'])->call('create')->assertHasFormErrors(['year']);
-    expect(Season::pluck('year')->all())->toBe([2027, 2028]);
+    expect(Season::orderBy('year')->pluck('year')->all())->toBe([2027, 2028]);
 });
 it('shows who is affected before a price is saved (D-06)', function () {
     $this->actingAs(user());

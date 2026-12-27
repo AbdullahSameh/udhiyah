@@ -20,10 +20,10 @@ it('keeps the panel and the shared texts from writing models directly', function
 
 it('lets the bot write only its own tables', function () {
     foreach (filesThatWrite('Telegram') as $file) {
-        expect($file)->toMatch('#^(Transport|Jobs|Conversation)/#');
+        expect($file)->toMatch('#^(Transport|Jobs|Conversation|Group)/#');
         // What it knows about business records it only reads.
         $code = File::get(app_path("Telegram/{$file}"));
         preg_match_all('/(?:DB::table\(\'(\w+)\'|(\w+)::(?:query\(\)->)?(?:create|insert|upsert|update))/', $code, $m);
-        expect(array_diff(array_filter([...$m[1], ...$m[2]]), ['TelegramUpdate', 'OutboxMessage', 'TelegramSession']))->toBe([]);
+        expect(array_diff(array_filter([...$m[1], ...$m[2]]), ['TelegramUpdate', 'OutboxMessage', 'TelegramSession', 'AnnouncedOperation', 'GroupCard', 'HeldPhoto', 'DraftReminder']))->toBe([]);
     }
 });

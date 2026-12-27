@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Domain\Finance\FinanceCheck;
+use App\Domain\Shared\BusinessDate;
+use App\Telegram\Group\TeamMessages;
+use App\Telegram\Screens\Message;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -27,6 +30,10 @@ class CheckFinances extends Command
             $this->error($problem);
         }
         Log::critical('The finance check found problems.', ['problems' => $problems]);
+        // Without details: they are in the log. Once a day, however often the check runs.
+        rescue(fn () => app(TeamMessages::class)->post(fn () => new Message(
+            '⚠️ '.__('The nightly check found figures that do not add up (:count). Nothing was changed. Tell whoever looks after the system.', ['count' => count($problems)]),
+        ), 'finance-check:'.BusinessDate::today()->toDateString()));
 
         return self::FAILURE;
     }

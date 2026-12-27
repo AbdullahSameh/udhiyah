@@ -72,6 +72,7 @@ return [
     'password_too_short' => 'The password must have at least :min characters.',
     'cannot_deactivate_yourself' => 'You cannot deactivate yourself. Ask another user to do it.',
     'link_code_invalid' => 'This code is wrong or has expired. Create a new one in the panel.',
+    'group_code_invalid' => 'This code is wrong or has expired. Create a new one in the panel.',
     'telegram_account_taken' => 'This user or this Telegram account is already linked. Remove the old link in the panel first.',
     'installment_has_payments' => 'This installment can\'t be removed because money was recorded on it. Edit it instead.',
 ];

@@ -17,9 +17,15 @@ use App\Support\ShareFraction;
 final class MessageReader
 {
     /** All words are written as ArabicText::normalizeForComparison() returns them. */
-    private const array PAID = ['دفع', 'يدفع', 'دفعه', 'حول', 'سدد', 'قسط', 'عربون', 'مقدم', 'paid', 'sent', 'transferred', 'payment'];
+    private const array PAID = ['دفع', 'يدفع', 'دفعه', 'حول', 'سدد', 'قسط', 'عربون', 'مقدم', 'دفعلي', 'دفعلنا', 'دفعولي', 'سددلي', 'سددلنا', 'حوللي', 'حوللنا', 'استلمت', 'استلمنا', 'استلام', 'قبضت', 'قبضنا', 'paid', 'sent', 'transferred', 'payment', 'received'];
 
-    private const array BOOKED = ['حجز', 'احجز', 'يحجز', 'محجوز', 'booked', 'reserved', 'reservation', 'booking'];
+    /** Money came in, but only when a sum is mentioned: people also receive news and take medicine. */
+    private const array RECEIVED = ['اخدت', 'اخذت', 'خدت', 'اخدنا', 'خدنا', 'وصلني', 'وصلنا', 'وصلي', 'سلمني', 'سلمنا', 'بعتلي', 'بعتلنا', 'باعتلي', 'جابلي', 'جابلنا', 'اداني', 'ادانا', 'ادالي', 'got', 'gave'];
+
+    /** With a share they mean a booking. */
+    private const array WANTS = ['عايز', 'عايزه', 'عاوز', 'عاوزه', 'هياخد', 'هتاخد', 'هاخد', 'ياخد', 'wants', 'takes'];
+
+    private const array BOOKED = ['حجز', 'احجز', 'يحجز', 'محجوز', 'محجوزه', 'محجوزلي', 'محجوزله', 'محجوزلها', 'حجزت', 'حجزنا', 'حاجز', 'حاجزه', 'حجزلي', 'حجزله', 'احجزلي', 'احجزلنا', 'احجزله', 'احجزلها', 'هيحجز', 'هتحجز', 'تحجز', 'نحجز', 'booked', 'reserved', 'reservation', 'booking'];
 
     private const array UNCLEAR = ['مزرعه', 'مزارع', 'استرداد', 'رجع', 'رجعت', 'رجوع', 'مرتجع', 'رد', 'رديت', 'دفعت', 'حولت', 'ذبح', 'جزار', 'مصروف', 'مصاريف', 'farm', 'refund', 'butcher', 'expense'];
 
@@ -42,12 +48,15 @@ final class MessageReader
     /** A number before one of these is no amount of money. */
     private const array NOT_MONEY = ['مليون', 'ملايين', 'كيلو', 'كجم', 'كيلوجرام', 'ك', 'kg', 'k', 'm', 'million', 'بقره', 'بقرات', 'عجل', 'عجول', 'حصه', 'حصص', 'cow', 'cows', 'share', 'shares'];
 
+    /** A number after one of these, or a share before one, is a time or a weight. */
+    private const array TIME = ['ساعه', 'سنه', 'شهر', 'دقيقه', 'hour', 'year'];
+
     private const array CURRENCY = ['جنيه', 'جنيها', 'ج', 'ج.م', 'جم', 'egp', 'le', 'pounds'];
 
     private const array NUMBERS = ['واحد', 'اثنين', 'اتنين', 'ثلاثه', 'تلاته', 'ثلاث', 'تلات', 'اربعه', 'اربع', 'خمسه', 'سته', 'ست', 'سبعه', 'ثمانيه', 'تمانيه', 'ثمان', 'تمن', 'تسعه', 'تسع',
         'عشره', 'عشر', 'عشرين', 'ثلاثين', 'تلاتين', 'اربعين', 'خمسين', 'ستين', 'سبعين', 'ثمانين', 'تمانين', 'تسعين', 'مائه', 'مئه', 'ميه', 'ميت', 'ميتين', 'مائتين', 'الفين'];
 
-    private const array OTHER = ['و', 'من', 'في', 'على', 'عن', 'مع', 'يوم', 'اليوم', 'امس', 'امبارح', 'النهارده', 'مبلغ', 'رقم', 'رقمه', 'وزن', 'موبايل', 'تليفون', 'تلفون', 'هاتف', 'عميل', 'العميل', 'زبون', 'باقي', 'كامل', 'كامله',
+    private const array OTHER = ['و', 'من', 'في', 'على', 'عن', 'مع', 'يوم', 'اليوم', 'امس', 'امبارح', 'النهارده', 'مبلغ', 'رقم', 'رقمه', 'وزن', 'موبايل', 'تليفون', 'تلفون', 'هاتف', 'عميل', 'العميل', 'زبون', 'باقي', 'كامل', 'كامله', 'تم', 'وصل', 'وصلت', 'بعت', 'سلم', 'سلمت', 'سلملي', 'استلم',
         'for', 'from', 'by', 'and', 'via', 'a', 'the', 'of', 'in', 'number', 'phone', 'mobile', 'customer'];
 
     private const array METHODS = [
@@ -86,15 +95,25 @@ final class MessageReader
         [$inWords, $used, $isMoney] = $this->shareWords($words, $plain);
         $shares = [...array_values(array_filter($shares)), ...$inWords];
 
+        $amounts = $isMoney ? [] : $this->amounts($plain, $used);
+        $name = $this->name($words, $plain);
+        $hasSum = $isMoney || $phones !== [] || array_any($amounts, fn (Money $m) => $m->piasters >= MessageFacts::LEAST_IN_GROUP);
+        // "أحمد ربع" and nothing else.
+        $isNameAndShare = $name !== null && count($words) === count(explode(' ', $name)) + 1;
+
         return new MessageFacts(
             $phones,
-            $isMoney ? [] : $this->amounts($plain, $used),
+            $amounts,
             count($shares) === 1 ? $shares[0] : null,
             $method,
-            $this->name($words, $plain),
-            array_intersect($plain, self::PAID) !== [],
+            $name,
+            array_intersect($plain, self::PAID) !== [] || ($hasSum && array_intersect($plain, self::RECEIVED) !== []),
             array_intersect($plain, self::BOOKED) !== [],
             array_intersect($plain, self::UNCLEAR) !== [],
+            preg_match('/[?؟]/u', $text) === 1,
+            $isNameAndShare || array_intersect($plain, [...self::COWS, ...self::WANTS]) !== [],
+            $isMoney || $this->hasUnreadAmount($plain, $used),
+            array_any($plain, fn (string $word) => preg_match('/^0\d{3,}$/D', $word) === 1),
         );
     }
 
@@ -104,6 +123,21 @@ final class MessageReader
         $facts = $this->read($text);
 
         return count($facts->amounts) === 1 && $facts->phones === [] && $facts->name === null && $facts->share === null ? $facts->amounts[0] : null;
+    }
+
+    /** Not even another word that means nothing here: "5000", "5 آلاف", "٥٠٠٠ جنيه". */
+    public function isOnlyAmount(string $text): bool
+    {
+        return preg_match('/^[\d.,\s]+(?:ألف|الف|آلاف|الاف|تلاف|thousand)?\s*(?:جنيه|جنيها|ج|ج\.م|جم|egp|le|pounds)?\.?$/iuD', Digits::fromInput($text)) === 1
+            && $this->onlyAmount($text) !== null;
+    }
+
+    /** Whether a reply to something saved says that it is wrong: a word for it, or another amount. */
+    public function saysWrong(string $text): bool
+    {
+        $words = preg_split('/[\s\p{P}]+/u', ArabicText::normalizeForComparison($text)) ?: [];
+
+        return $this->isOnlyAmount($text) || array_intersect($words, ['غلط', 'الغلط', 'غلطه', 'غلطان', 'خطا', 'الخطا', 'صحح', 'صححها', 'تصحيح', 'عدل', 'عدلها', 'تعديل', 'الصح', 'wrong', 'mistake', 'correct']) !== [];
     }
 
     /** "450 كيلو" is a weight of 450. */
@@ -135,7 +169,7 @@ final class MessageReader
         if (in_array($word, self::NAMES, true)) {
             return $word;
         }
-        $all = [...self::PAID, ...self::BOOKED, ...self::UNCLEAR, ...array_keys(self::SHARES), ...array_keys(self::PLURAL_SHARES), ...self::THOUSAND, ...self::NOT_MONEY, ...self::CURRENCY, ...self::NUMBERS, ...self::OTHER];
+        $all = self::vocabulary();
         foreach (['', 'و', 'ال', 'وال', 'لل', 'ل', 'ول', 'ب', 'بال'] as $prefix) {
             $rest = $prefix !== '' && str_starts_with($word, $prefix) ? substr($word, strlen($prefix)) : $word;
             // One letter that is left over means nothing: "وج" is no currency.
@@ -145,6 +179,13 @@ final class MessageReader
         }
 
         return preg_match('/^و\d/u', $word) === 1 ? mb_substr($word, 1) : $word;
+    }
+
+    /** @return list<string> every word that means something here, and so is no name */
+    private static function vocabulary(): array
+    {
+        return [...self::PAID, ...self::RECEIVED, ...self::BOOKED, ...self::WANTS, ...self::UNCLEAR, ...array_keys(self::SHARES), ...array_keys(self::PLURAL_SHARES), ...self::THOUSAND,
+            ...self::NOT_MONEY, ...self::TIME, ...self::CURRENCY, ...self::NUMBERS, ...self::OTHER];
     }
 
     private function method(string &$text): ?PaymentMethod
@@ -185,7 +226,7 @@ final class MessageReader
             $denominator = self::SHARES[$word] ?? self::PLURAL_SHARES[$word] ?? null;
             $before = $plain[$i - 1] ?? '';
             // "خمس آلاف" is a number of pounds.
-            if ($denominator === null || in_array($plain[$i + 1] ?? '', self::THOUSAND, true)) {
+            if ($denominator === null || in_array($plain[$i + 1] ?? '', [...self::THOUSAND, ...self::TIME, 'كيلو', 'kg'], true)) {
                 continue;
             }
             $isJoined = str_starts_with(ArabicText::normalizeForComparison($words[$i]), 'و');
@@ -219,7 +260,7 @@ final class MessageReader
             if (self::isNumberWord($word) || in_array($word, self::MILLION, true) || (in_array($word, self::THOUSAND, true) && preg_match('/^\d/', $before) !== 1)) {
                 return [];
             }
-            if (preg_match('/^\d/', $word) !== 1 || in_array($i, $used, true) || in_array($next, self::NOT_MONEY, true)) {
+            if (preg_match('/^\d/', $word) !== 1 || in_array($i, $used, true) || in_array($next, self::NOT_MONEY, true) || in_array($before, self::TIME, true)) {
                 continue;
             }
             // "5 500": one amount or two?
@@ -243,6 +284,31 @@ final class MessageReader
         return $amounts;
     }
 
+    /**
+     * True when an amount was left out because it was only partly understood.
+     *
+     * @param  list<string>  $words
+     * @param  list<int>  $used
+     */
+    private function hasUnreadAmount(array $words, array $used): bool
+    {
+        $isRead = $this->amounts($words, $used) !== [];
+        foreach ($words as $i => $word) {
+            $next = $words[$i + 1] ?? '';
+            if (in_array($next, [...self::THOUSAND, ...self::MILLION, ...self::CURRENCY], true)
+                && (self::isNumberWord($word) || in_array($word, [...self::THOUSAND, ...self::MILLION], true) || isset(self::SHARES[$word]))) {
+                return true; // "خمسة آلاف", "ألف جنيه"
+            }
+            // "5 500": one amount or two?
+            if (! $isRead && preg_match('/^(?!0\d)[\d.,]+$/D', $word) === 1 && ! in_array($i, $used, true) && ! in_array($next, self::NOT_MONEY, true)
+                && ! in_array($words[$i - 1] ?? '', self::TIME, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static function isNumberWord(string $word): bool
     {
         return in_array($word, self::NUMBERS, true) || preg_match('/^(?:تلت|تلات|ثلاث|ربع|اربع|خمس|ست|سبع|تمن|ثمان|تسع)(?:ميه|مائه|مئه|مايه|ميت)$/u', $word) === 1;
@@ -256,11 +322,12 @@ final class MessageReader
      */
     private function name(array $words, array $plain): ?string
     {
-        $known = [...self::PAID, ...self::BOOKED, ...self::UNCLEAR, ...array_keys(self::SHARES), ...array_keys(self::PLURAL_SHARES), ...self::THOUSAND, ...self::NOT_MONEY, ...self::CURRENCY, ...self::NUMBERS, ...self::OTHER];
+        $known = self::vocabulary();
         $name = [];
         foreach ($words as $i => $word) {
             if (preg_match('/^[\p{L}\p{M}\'\-.]+$/u', $word) === 1 && ((! in_array($plain[$i], $known, true) && ! self::isNumberWord($plain[$i])) || ($name !== [] && in_array(ArabicText::normalizeForComparison($word), self::SURNAMES, true)))) {
-                $name[] = $word;
+                // "حجز لأحمد". Only before an alef with a hamza: ليلى and لؤي are names.
+                $name[] = $name === [] ? (string) preg_replace('/^ل(?=[أإ])/u', '', $word) : $word;
             } elseif ($name !== []) {
                 break;
             }

@@ -9,31 +9,22 @@ use App\Domain\Users\TelegramLink;
 use App\Models\User;
 
 /** Remembers for an hour what a user was asked (A-31). */
-final class Sessions
+final class Sessions implements DraftMemory
 {
     private const int MINUTES = 60;
 
-    /** The text a list was searched with, for its other pages and for "new customer". */
-    public const string SEARCH = 'search';
-
-    /** The version of the operation that the question was about. */
-    public const string VERSION = 'version';
-
-    /** An amount that is being split: see SplitEditor. */
-    public const string SPLIT = 'split';
-
-    public function of(User $user): ?TelegramSession
+    public function of(User $user): ?Asked
     {
-        return TelegramSession::query()->with('draft')->firstWhere('link_id', $this->linkId($user));
+        $session = TelegramSession::query()->with('draft')->firstWhere('link_id', $this->linkId($user));
+
+        return $session === null ? null : new Asked($session->expires_at->isFuture() ? $session->draft : null, $session->awaiting, $session->data);
     }
 
-    /** @param array<string, mixed> $data */
     public function expect(User $user, OperationDraft $draft, string $field, array $data = []): void
     {
-        $this->write($user, $draft, $field, [...$data, self::VERSION => $draft->version]);
+        $this->write($user, $draft, $field, [...$data, Asked::VERSION => $draft->version]);
     }
 
-    /** Nothing is asked. A photo sent now is for this operation. */
     public function focus(User $user, ?OperationDraft $draft): void
     {
         $this->write($user, $draft, null, []);
@@ -41,7 +32,7 @@ final class Sessions
 
     public function remember(User $user, string $search): void
     {
-        $this->write($user, null, null, [self::SEARCH => $search]);
+        $this->write($user, null, null, [Asked::SEARCH => $search]);
     }
 
     /** @param array<string, mixed> $data */

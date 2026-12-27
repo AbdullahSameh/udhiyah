@@ -12,6 +12,7 @@ use App\Domain\Shared\BusinessDate;
 use App\Domain\Shared\Transactions;
 use Closure;
 use finfo;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -73,6 +74,20 @@ final readonly class ReceiptService
         return Transactions::run(fn (): Attachment => $this->save($actor, $temporaryPath, $mime, (string) hash_file('sha256', $temporaryPath)));
     }
 
+    /** Deletes a file that turned out to belong to nothing. One that proves a transaction stays. */
+    public function discard(ActorContext $actor, Attachment $attachment): void
+    {
+        $actor->assertActive();
+        Transactions::run(function () use ($attachment): void {
+            $attachment = Attachment::query()->lockForUpdate()->find($attachment->id);
+            if ($attachment === null || Receipt::query()->where('attachment_id', $attachment->id)->exists()) {
+                return;
+            }
+            $attachment->delete();
+            DB::afterCommit(fn () => Storage::disk($attachment->disk)->delete($attachment->path));
+        });
+    }
+
     /** The same rules as attach(), for a file that is already stored. */
     public function attachStored(ActorContext $actor, FinancialTransaction $tx, Attachment $attachment, bool $acceptDuplicate = false): Receipt
     {
@@ -104,6 +119,19 @@ final readonly class ReceiptService
         $mime = (string) new finfo(FILEINFO_MIME_TYPE)->file($path);
 
         return array_key_exists($mime, self::TYPES) ? $mime : throw new InvalidReceiptFile;
+    }
+
+    /**
+     * Other transactions in effect that a receipt of this one also proves.
+     *
+     * @return Collection<int, FinancialTransaction>
+     */
+    public function alsoOn(FinancialTransaction $tx): Collection
+    {
+        $files = Attachment::query()->whereIn('id', $tx->receipts()->select('attachment_id'))->select('sha256');
+
+        return FinancialTransaction::query()->whereKeyNot($tx->id)->whereDoesntHave('reversedBy')
+            ->whereHas('receipts.attachment', fn ($query) => $query->whereIn('sha256', $files))->orderBy('id')->get();
     }
 
     /** This file on this transaction already, if it is. Asks when it proves another one. Takes the locks for linking it. */

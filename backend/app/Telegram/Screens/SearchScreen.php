@@ -7,6 +7,7 @@ namespace App\Telegram\Screens;
 use App\Domain\Customers\Customer;
 use App\Models\User;
 use App\Presentation\DraftText;
+use App\Telegram\Conversation\Asked;
 use App\Telegram\Conversation\Sessions;
 
 /** Customers that match what the user wrote. The text is in the session, never in a button. */
@@ -16,7 +17,7 @@ final readonly class SearchScreen implements Screen
 
     public function show(User $user, int $id, int $page): ?Message
     {
-        $text = $this->sessions->of($user)->data[Sessions::SEARCH] ?? null;
+        $text = $this->sessions->of($user)->data[Asked::SEARCH] ?? null;
         if (! is_string($text)) {
             return null;
         }

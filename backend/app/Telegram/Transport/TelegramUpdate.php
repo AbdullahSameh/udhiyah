@@ -34,6 +34,12 @@ class TelegramUpdate extends Model
 
     public const string PRESS = 'callback_query';
 
+    /** Marks a stored message whose text was left out. */
+    public const string HINT = 'hint';
+
+    /** Marks the number of a message that another person wrote. */
+    public const string TO_OTHER = 'to_other';
+
     public const array KINDS = [self::MESSAGE, self::EDITED, self::PRESS];
 
     public $timestamps = false;
@@ -68,9 +74,42 @@ class TelegramUpdate extends Model
         return is_string($id) ? $id : null;
     }
 
+    /** A document of a kind that can't be a receipt, such as a photo an iPhone sent as a file. */
+    public function hasUnusableFile(): bool
+    {
+        return $this->kind === self::MESSAGE && is_array($this->message('document')) && $this->fileId() === null;
+    }
+
+    /** It answers another person, not the bot and not their own message. */
+    public function isReplyToOther(): bool
+    {
+        return $this->message('reply_to_message.'.self::TO_OTHER) === true;
+    }
+
+    /** The same message in the chat with this id. */
+    public function inChat(int $chat): self
+    {
+        $payload = (array) $this->payload;
+        data_set($payload, ($this->kind === self::PRESS ? self::PRESS.'.message' : $this->kind).'.chat.id', $chat);
+
+        return $this->fill(['chat_id' => $chat, 'payload' => $payload]);
+    }
+
     public function fileIsTooBig(): bool
     {
         return (int) $this->message('document.file_size') > ReceiptService::MAX_BYTES;
+    }
+
+    /**
+     * For something in the group whose text wasn't stored, because the bot only has to say how to answer.
+     *
+     * @return bool|null whether it is said every time; null for everything else
+     */
+    public function hint(): ?bool
+    {
+        $isSure = $this->payload[self::HINT] ?? null;
+
+        return is_bool($isSure) ? $isSure : null;
     }
 
     /** The data of the pressed button. */

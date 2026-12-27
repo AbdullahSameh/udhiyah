@@ -93,3 +93,18 @@ it('runs every night at 03:00 in Cairo', function () {
     $event = collect(app(Schedule::class)->events())->sole(fn (Event $e) => str_contains((string) $e->command, 'app:check-finances'));
     expect($event->expression)->toBe('0 3 * * *')->and((string) $event->timezone)->toBe('Africa/Cairo');
 });
+
+it('posts one line a day in the team group when it finds a problem', function () {
+    fakeTelegram();
+    $s = currentSeason();
+    teamGroup(linkedUser());
+    $r = reservation($s, customer(name: 'اسم سري'));
+    cancelReservation($r);
+    $this->artisan('app:check-finances')->assertExitCode(0);
+    $before = sentToGroup()->count();
+    breakRows(fn () => DB::table('reservations')->where('id', $r->id)->update(['kept_amount' => 100, 'kept_reason' => 'x']));
+    $this->artisan('app:check-finances')->assertExitCode(1);
+    $this->artisan('app:check-finances')->assertExitCode(1);
+
+    expect(sentToGroup()->count())->toBe($before + 1)->and(groupText())->toStartWith('⚠️')->toContain('1')->not->toContain($r->reference)->not->toContain('سري');
+});
