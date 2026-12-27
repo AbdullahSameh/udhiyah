@@ -701,5 +701,6 @@
     "The nightly check found figures that do not add up (:count). Nothing was changed. Tell whoever looks after the system.": "وجد الفحص الليلي أرقامًا غير متطابقة (:count). لم يتغير شيء. أبلغ المسؤول عن النظام.",
     "Changing the message does not change what was saved.": "تعديل الرسالة لا يغيّر ما حُفظ.",
     "The bot does not read changes to a message. Write it again in a new message.": "البوت لا يقرأ تعديل الرسائل. اكتبها مرة أخرى في رسالة جديدة.",
-    "This operation is saved already. To correct it, use these buttons.": "هذه العملية محفوظة بالفعل. لتصحيحها استخدم هذه الأزرار."
+    "This operation is saved already. To correct it, use these buttons.": "هذه العملية محفوظة بالفعل. لتصحيحها استخدم هذه الأزرار.",
+    "What is wrong? Write the right amount, or choose what to correct.": "ما الخطأ؟ اكتب المبلغ الصحيح، أو اختر ما تريد تصحيحه."
 }

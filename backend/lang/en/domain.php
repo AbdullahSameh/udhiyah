@@ -58,6 +58,7 @@ return [
     'reservation_not_cancelled' => 'Only a cancelled reservation can have a kept amount.',
     'cannot_reverse_reversal' => 'A reversal cannot be reversed or corrected. Record a new transaction instead.',
     'correction_type_mismatch' => 'A correction keeps the type of the transaction. Reverse it and record the right one.',
+    'nothing_to_correct' => 'Nothing is different from the saved transaction, so no correction was saved. Change what is wrong first.',
     'receipt_already_used' => 'The same receipt is already attached to :references. If this one is different, confirm it.',
     'invalid_receipt_file' => 'Upload a JPEG, PNG or WebP image or a PDF of at most 10 MB.',
     'invalid_date' => 'The date ":value" is not valid. Write it such as 1/5 or 1/5/2027, day first.',

@@ -80,6 +80,16 @@ final readonly class TransactionPoster
     }
 
     /**
+     * Whether the transaction has exactly these values.
+     *
+     * @param  array<string, mixed>  $columns
+     */
+    public static function says(FinancialTransaction $tx, array $columns): bool
+    {
+        return array_all($columns, fn (mixed $value, string $column) => self::plain($tx->getAttribute($column)) === self::plain($value));
+    }
+
+    /**
      * @param  array<string, mixed>  $columns
      * @param  list<AllocationLine>|null  $lines
      */
@@ -89,10 +99,8 @@ final readonly class TransactionPoster
         if ($tx === null) {
             return null;
         }
-        foreach ($columns as $column => $value) {
-            if (self::plain($tx->getAttribute($column)) !== self::plain($value)) {
-                throw new OperationKeyReused;
-            }
+        if (! self::says($tx, $columns)) {
+            throw new OperationKeyReused;
         }
         if ($lines !== null && $this->firstLines($tx) !== self::sorted(array_map(fn (AllocationLine $l) => [$l->column(), $l->target->id, $l->amount->piasters], $lines))) {
             throw new OperationKeyReused;

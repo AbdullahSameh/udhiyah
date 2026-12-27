@@ -8,6 +8,7 @@ use App\Domain\Audit\AuditService;
 use App\Domain\Finance\Exceptions\AlreadyReversed;
 use App\Domain\Finance\Exceptions\CannotReverseReversal;
 use App\Domain\Finance\Exceptions\CorrectionTypeMismatch;
+use App\Domain\Finance\Exceptions\NothingToCorrect;
 use App\Domain\Reservations\Reservation;
 use App\Domain\Shared\ActorContext;
 use App\Domain\Shared\Exceptions\ConcurrentModification;
@@ -66,6 +67,10 @@ final readonly class CorrectionService
                 throw new SeasonMismatch;
             }
             $oldLines = $this->lock($tx, FinanceLocks::forPosting($columns, $newLines));
+            // Otherwise "saved" would be the answer although the mistake is still there.
+            if (TransactionPoster::says($tx, $data->columns()) && self::isSamePlaces($oldLines, $newLines)) {
+                throw new NothingToCorrect;
+            }
             $reversalKey = Text::required("{$key}:reversal", 'operation_key', TransactionPoster::MAX_KEY);
             $reversal = $this->postReversal($actor, $tx, $oldLines, $reason, $reversalKey);
 
@@ -153,6 +158,21 @@ final readonly class CorrectionService
     private static function places(array $lines): array
     {
         return array_map(fn (AllocationLine $l) => [$l->column(), $l->target->id, $l->amount->piasters], $lines);
+    }
+
+    /**
+     * In any order.
+     *
+     * @param  list<AllocationLine>  $a
+     * @param  list<AllocationLine>  $b
+     */
+    private static function isSamePlaces(array $a, array $b): bool
+    {
+        [$a, $b] = [self::places($a), self::places($b)];
+        sort($a);
+        sort($b);
+
+        return $a === $b;
     }
 
     /**

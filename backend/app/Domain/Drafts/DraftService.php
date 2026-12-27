@@ -204,6 +204,20 @@ final readonly class DraftService
         return array_find($this->fieldsOf($draft), fn (DraftField $f) => $f->name === $name);
     }
 
+    /** A correction in which everything is still as it was saved: what is wrong hasn't been said yet. */
+    public function correctsNothing(OperationDraft $draft): bool
+    {
+        $given = $draft->given();
+        if ($draft->type !== DraftType::Correction || ! $given->has('transaction')) {
+            return false;
+        }
+        $saved = $this->valid($draft->type, new Answers(['transaction' => $given->value('transaction')], $given->seasonId));
+
+        return array_all($this->fieldsOf($draft), fn (DraftField $f) => in_array($f->kind, [FieldKind::Transaction, FieldKind::Reason], true)
+            || ($f->kind === FieldKind::Customer && $given->id($f->name) !== null && $given->id($f->name) === $saved->id($f->name))
+            || self::isSame($given->value($f->name), $saved->value($f->name)));
+    }
+
     public function acceptsReceipts(OperationDraft $draft): bool
     {
         return $draft->type === null || $this->operations->for($draft->type)->acceptsReceipts($draft->given());
