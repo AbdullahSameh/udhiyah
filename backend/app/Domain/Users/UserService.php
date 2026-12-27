@@ -9,6 +9,7 @@ use App\Domain\Shared\ActorContext;
 use App\Domain\Shared\Transactions;
 use App\Domain\Users\Exceptions\CannotDeactivate;
 use App\Domain\Users\Exceptions\EmailTaken;
+use App\Domain\Users\Exceptions\PasswordTooObvious;
 use App\Domain\Users\Exceptions\PasswordTooShort;
 use App\Models\User;
 use App\Support\Exceptions\InvalidValue;
@@ -18,8 +19,8 @@ use Illuminate\Auth\Access\AuthorizationException;
 /** Everyone can manage users: there are no roles (D-30). Passwords never reach the audit log. */
 final readonly class UserService
 {
-    /** Relaxed until launch (D-35): raise it before the panel is reachable from the internet. */
-    public const int MIN_PASSWORD_LENGTH = 8;
+    /** The panel is reachable from the internet (D-45). */
+    public const int MIN_PASSWORD_LENGTH = 12;
 
     public const int MAX_NAME = 255;
 
@@ -30,7 +31,7 @@ final readonly class UserService
     {
         $actor?->assertActive();
         $values = ['name' => Text::required($name, 'name', self::MAX_NAME), 'email' => $this->email($email), 'locale' => $locale];
-        $this->assertPassword($password);
+        $this->assertPassword($password, $values['name'], $values['email']);
 
         return Transactions::run(function () use ($actor, $values, $password): User {
             $this->assertEmailFree($values['email']);
@@ -66,7 +67,7 @@ final readonly class UserService
     public function setPassword(ActorContext $actor, User $user, string $password): void
     {
         $actor->assertActive();
-        $this->assertPassword($password);
+        $this->assertPassword($password, $user->name, $user->email);
 
         Transactions::run(function () use ($actor, $user, $password): void {
             $user = $this->lock($user);
@@ -115,10 +116,16 @@ final readonly class UserService
         return filter_var($email, FILTER_VALIDATE_EMAIL) === false ? throw InvalidValue::email($email) : $email;
     }
 
-    private function assertPassword(string $password): void
+    private function assertPassword(string $password, string $name, string $email): void
     {
         if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
             throw new PasswordTooShort(self::MIN_PASSWORD_LENGTH);
+        }
+
+        $plain = fn (string $text): string => str_replace([' ', '.', '-', '_'], '', mb_strtolower($text));
+
+        if (in_array($plain($password), array_map($plain, [$name, $email, explode('@', $email)[0]]), true)) {
+            throw new PasswordTooObvious;
         }
     }
 

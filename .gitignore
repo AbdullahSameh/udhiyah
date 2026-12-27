@@ -19,3 +19,14 @@ backend/storage/*.key
 *.ods
 *.xls
 *.xlsx
+
+# Production settings on the server.
+/deploy/prod.env
+/deploy/*.local.conf
+/deploy/.release
+/deploy/.last-backup
+/deploy/backups/
+/deploy/.lock
+/deploy/.*.pid
+/deploy/.release.log
+/deploy/.watch

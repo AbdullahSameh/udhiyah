@@ -16,8 +16,9 @@ use function Pest\Livewire\livewire;
 beforeEach(fn () => $this->actingAs($this->me = user()));
 
 it('adds a user and refuses the same email and a short password', function () {
-    $new = ['name' => 'محمود', 'email' => 'm@example.test', 'password' => 'password1', 'locale' => 'en'];
+    $new = ['name' => 'محمود', 'email' => 'm@example.test', 'password' => 'first-password', 'locale' => 'en'];
     livewire(CreateUser::class)->fillForm([...$new, 'password' => '1234567'])->call('create')->assertHasFormErrors(['password']);
+    livewire(CreateUser::class)->fillForm([...$new, 'password' => 'm@example.test'])->call('create')->assertHasFormErrors(['password']);
     livewire(CreateUser::class)->fillForm($new)->call('create')->assertHasNoFormErrors();
     livewire(CreateUser::class)->fillForm($new)->call('create')->assertHasFormErrors(['email']);
 
@@ -29,6 +30,8 @@ it('edits, sets a password and deactivates another user, but not oneself', funct
     $other = user();
     livewire(ViewUser::class, ['record' => $other->id])
         ->callAction('editDetails', data: ['name' => 'علي', 'email' => 'ali@example.test'])->assertHasNoActionErrors()->assertSee('علي')
+        ->callAction('setPassword', data: ['password' => 'ali@example.test'])->assertHasActionErrors(['password']);
+    livewire(ViewUser::class, ['record' => $other->id])
         ->callAction('setPassword', data: ['password' => 'new-password'])->assertHasNoActionErrors()
         ->callAction('deactivate')->assertHasNoActionErrors()->assertActionHidden('deactivate')->assertActionHidden('telegramCode')
         ->callAction('activate')->assertActionVisible('deactivate');

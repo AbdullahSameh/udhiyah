@@ -1,0 +1,22 @@
+# Everything stays out unless the production image needs it.
+*
+!backend
+!deploy/prod
+backend/.env*
+backend/vendor
+backend/node_modules
+backend/tests
+backend/storage/app/private/*
+backend/storage/app/public/*
+backend/storage/framework/cache/data/*
+backend/storage/framework/sessions/*
+backend/storage/framework/testing
+backend/storage/framework/views/*
+backend/storage/logs/*
+backend/bootstrap/cache/*.php
+backend/public/css/filament
+backend/public/js/filament
+backend/public/fonts/filament
+backend/public/hot
+backend/public/storage
+**/.DS_Store

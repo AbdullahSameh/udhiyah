@@ -12,6 +12,7 @@ use App\Domain\Farms\FarmInstallment;
 use App\Domain\Farms\FarmOrder;
 use App\Domain\Farms\FarmOwner;
 use App\Domain\Farms\FarmSeasonPrice;
+use App\Domain\Finance\AccountKind;
 use App\Domain\Finance\BalanceService;
 use App\Domain\Finance\DuplicateDetector;
 use App\Domain\Finance\FinancialAccount;
@@ -71,7 +72,7 @@ final readonly class OperationNotice
             return null;
         }
         $main = self::main($entries);
-        $record = $this->record($main);
+        $record = self::record($main);
         $original = match (true) {
             ! $record instanceof FinancialTransaction => null,
             $main->action === 'transaction.corrected' => $record,
@@ -245,14 +246,14 @@ final readonly class OperationNotice
     }
 
     /** Null for a record that no longer exists. */
-    private function record(AuditLog $entry): ?Model
+    public static function record(AuditLog $entry): ?Model
     {
         $class = self::RECORDS[$entry->entity_type] ?? null;
 
         return $class === null || $entry->entity_id === null ? null : $class::query()->find($entry->entity_id);
     }
 
-    private static function name(Model $record): string
+    public static function name(Model $record): string
     {
         return match (true) {
             $record instanceof FinancialTransaction => $record->reference,
@@ -319,7 +320,7 @@ final readonly class OperationNotice
     }
 
     /** @return array<string, string|null> by label */
-    private static function facts(FinancialTransaction $tx): array
+    public static function facts(FinancialTransaction $tx): array
     {
         return [
             __('Amount') => Show::money($tx->amount),
@@ -398,8 +399,8 @@ final readonly class OperationNotice
             return $this->allocation($entry, $record);
         }
         $lines = match (true) {
-            str_ends_with($entry->action, '.details_changed') => [__('Changed').': '.implode(__(', '), array_unique(array_map(self::field(...), array_keys($entry->after ?? []))))],
-            $entry->action === 'user.updated' => [__('Changed').': '.implode(__(', '), array_map(self::field(...), array_keys(array_diff_assoc($entry->after ?? [], $entry->before ?? []))))],
+            str_ends_with($entry->action, '.details_changed') => [__('Changed').': '.implode(__(', '), array_unique(array_map(self::label(...), array_keys($entry->after ?? []))))],
+            $entry->action === 'user.updated' => [__('Changed').': '.implode(__(', '), array_map(self::label(...), array_keys(array_diff_assoc($entry->after ?? [], $entry->before ?? []))))],
             $entry->action === 'receipt.attached' && $record instanceof FinancialTransaction => [Show::join(Show::transactionType($record->type), Show::money($record->amount), $record->customer->name ?? $record->farm?->name)],
             default => self::values($entry),
         };
@@ -448,30 +449,38 @@ final readonly class OperationNotice
                 continue;
             }
             // Something set for the first time has no old value worth showing.
-            $lines[] = self::field($key).': '.(isset($before[$key]) ? Show::change((string) self::value($key, $before[$key]), $shown) : $shown);
+            $lines[] = self::label($key).': '.(isset($before[$key]) ? Show::change((string) self::value($key, $before[$key]), $shown) : $shown);
         }
 
         return $lines;
     }
 
-    private static function value(string $key, mixed $value): ?string
+    /** Null for what isn't told in the group. */
+    public static function value(string $key, mixed $value): ?string
     {
         $isText = is_string($value) && $value !== '';
 
         return match ($key) {
-            'purchase_price_per_kg', 'selling_price_per_kg', 'kept_amount', 'opening_balance', 'planned_amount' => Show::money(is_int($value) ? Money::fromPiasters($value) : null),
+            'purchase_price_per_kg', 'selling_price_per_kg', 'kept_amount', 'opening_balance', 'planned_amount', 'amount' => Show::money(is_int($value) ? Money::fromPiasters($value) : null),
             'slaughter_fee_per_cow' => Show::fee(is_int($value) ? Money::fromPiasters($value) : null),
             'weight_kg' => Show::weight($isText ? WeightKg::fromDecimalString($value) : null),
             'share' => $isText ? Show::share(ShareFraction::parse($value)) : null,
             'tag' => $isText ? $value : __('Nothing'),
             'locale' => $isText ? (string) (config()->array('app.locales')[$value] ?? $value) : null,
             'name', 'due_on', 'opening_balance_on', 'summary_at' => $isText ? $value : null,
-            'agreed_count', 'overdue_hours' => is_int($value) ? (string) $value : null,
+            'kind' => $isText ? Show::accountKind(AccountKind::from($value)) : null,
+            'agreed_count', 'overdue_hours', 'seq' => is_int($value) ? (string) $value : null,
             default => null,
         };
     }
 
-    private static function field(string $key): string
+    private static function label(string $key): string
+    {
+        return self::field($key) ?? __('Notes');
+    }
+
+    /** Null for a value it has no name for. */
+    public static function field(string $key): ?string
     {
         return match ($key) {
             'purchase_price_per_kg' => __('Farm price per kg'),
@@ -496,8 +505,65 @@ final readonly class OperationNotice
             'agreed_count' => __('Agreed cows'),
             'summary_at' => __('Daily summary at'),
             'overdue_hours' => __('Remind about an unfinished operation after (hours)'),
-            default => __('Notes'),
+            'title' => __('Name'),
+            'amount' => __('Amount'),
+            'is_current' => __('Current season'),
+            'phones' => __('Phone'),
+            'year' => __('Year'),
+            'seq' => __('Installment'),
+            'kind' => __('Kind'),
+            'notes' => __('Notes'),
+            default => null,
         };
+    }
+
+    /** Every kind of record an entry can name, with what its name needs, so that a list is loaded at once. */
+    private const array NEEDS = [
+        'reservation' => ['customer'], 'cow' => ['farm'], 'farm_order' => ['farm'], 'farm_installment' => ['order'], 'farm_season_price' => ['farm', 'season'],
+    ];
+
+    /**
+     * The records of many entries, by the id of the entry.
+     *
+     * @param  iterable<AuditLog>  $entries
+     * @return array<int, Model>
+     */
+    public static function records(iterable $entries): array
+    {
+        $records = [];
+        foreach (collect($entries)->whereNotNull('entity_id')->groupBy('entity_type') as $type => $ofType) {
+            $class = self::RECORDS[$type] ?? null;
+            $found = $class === null ? collect() : $class::query()->with(self::NEEDS[$type] ?? [])->findMany($ofType->pluck('entity_id')->unique())->keyBy(fn (Model $m) => $m->getKey());
+            foreach ($ofType as $entry) {
+                $record = $found->get($entry->entity_id);
+                if ($record !== null) {
+                    $records[$entry->id] = $record;
+                }
+            }
+        }
+
+        return $records;
+    }
+
+    /**
+     * The names of the other records these values point to, by kind; `to_` stands before the kind of what money was moved to.
+     *
+     * @param  array<string, mixed>|null  $values
+     * @return array<string, string>
+     */
+    public static function namedRecords(?array $values): array
+    {
+        $names = [];
+        foreach (['reservation', 'cow', 'group', 'farm_order', 'farm_installment', 'customer', 'season', 'farm'] as $type) {
+            foreach ([$type, "to_{$type}"] as $kind) {
+                $record = isset($values["{$kind}_id"]) ? self::RECORDS[$type]::query()->find($values["{$kind}_id"]) : null;
+                if ($record !== null) {
+                    $names[$kind] = self::name($record);
+                }
+            }
+        }
+
+        return $names;
     }
 
     /**
@@ -535,7 +601,7 @@ final readonly class OperationNotice
             if ($entry->id === $main->id || NoticeLevel::of($entry->action) === NoticeLevel::None || ($isCorrection && in_array($entry->entity_type, ['financial_transaction'], true))) {
                 continue;
             }
-            $record = $this->record($entry);
+            $record = self::record($entry);
             $isSame = $entry->entity_type === $main->entity_type && $entry->entity_id === $main->entity_id;
             $about = array_filter([$record === null || $isSame ? null : self::name($record), ...($isSame ? self::related($entry) : [])]);
             $lines[] = '• '.self::title($entry->action).($about === [] ? '' : ': '.implode(__(', '), $about));

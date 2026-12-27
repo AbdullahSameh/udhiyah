@@ -14,7 +14,7 @@ make up
 make artisan ARGS="migrate"
 ```
 
-Create a user (it asks for a password of at least 8 characters, so it needs a real terminal):
+Create a user (it asks for a password of at least 12 characters, so it needs a real terminal):
 
 ```sh
 docker compose -f deploy/docker-compose.dev.yml exec app php artisan app:create-user you@example.com --name="Your name"
@@ -29,7 +29,9 @@ The panel is at http://127.0.0.1:8100/admin. To use another port, run `APP_PORT=
 | `make test` | Run all tests. `make test FILTER='Money'` runs a part of them. |
 | `make pint` / `make pint-check` | Fix or only check the code style. |
 | `make stan` | Static analysis. |
-| `make check` | Everything above that must pass before a pull request: style, analysis and all tests. |
+| `make check` | Everything that must pass before a pull request: style, analysis, all tests and the tests of the server scripts. |
+| `make smoke` | Build the production images and test the whole production stack beside the development one, with a backup and a restore. It removes everything it made. |
+| `make audit` | Look for known security problems in the PHP packages. |
 | `make artisan ARGS="..."` | Run an Artisan command. |
 | `make composer ARGS="..."` | Run Composer. |
 | `make bot` | Fetch messages for the test bot (needs `TELEGRAM_BOT_TOKEN` in `backend/.env`). Stop it with Ctrl+C. |
@@ -74,3 +76,27 @@ Two Artisan commands about money:
 | `make artisan ARGS="app:demo-season"` | Fill a new season (2030, or `--year=2031`) with invented data to try the panel. Money records can't be deleted, so use it only on a database you can throw away. It refuses to run in production. |
 
 Tests run only on the PostgreSQL database `udhiyah_test`. They refuse to start on any database whose name doesn't end in `_test`, and they can't reach the network.
+
+## Production
+
+Everything runs in Docker beside whatever else the server does. Only the server's own nginx is public; it passes one address on to `127.0.0.1:8200`.
+
+```sh
+for v in postgres redis files; do docker volume create udhiyah_$v; done
+install -m 600 deploy/prod.env.example deploy/prod.env   # then fill it in
+deploy/release.sh
+```
+
+`deploy/nginx-site.example.conf` is the site for nginx; Certbot adds HTTPS. Users are made with `app:create-user`, as above but with `-f deploy/docker-compose.prod.yml --env-file deploy/prod.env`, and `telegram:webhook set` connects the live bot. Never use its token on another computer.
+
+| Script | What it does |
+|---|---|
+| `deploy/release.sh` | After `git pull`: builds, stops the system for about a minute, backs up and changes the tables when needed, starts, and checks the settings. When something fails before the tables changed, the old version starts again. |
+| `deploy/release.sh --back` | Back to the version before. Refused when tables changed since. |
+| `deploy/backup.sh` | One encrypted file with the database and all receipts, here and outside the server. For cron, every night. |
+| `deploy/restore.sh FILE` | Brings a backup back, only into new, empty volumes. |
+| `deploy/watch.sh` | For cron, every 5 minutes: writes to `ALERT_CHAT_ID` when the app is down or the last backup is older than 26 hours. |
+
+**Keep `BACKUP_PASSPHRASE` outside the server too.** Without it no backup can be opened.
+
+The app itself tells the person who linked the team group about stopped workers, late messages, errors and a full disk (`app:monitor`), and shows the same under "System status" in the panel. `app:preflight` checks the settings, and `app:clean-up` deletes raw messages and photos of cancelled operations that are older than 90 days, every night at 04:00.

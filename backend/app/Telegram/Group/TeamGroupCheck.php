@@ -14,28 +14,23 @@ use App\Telegram\Screens\Message;
 use App\Telegram\Transport\OutboxMessage;
 use App\Telegram\Transport\OutboxStatus;
 use App\Telegram\Transport\TelegramClient;
-use App\Telegram\Transport\TelegramOutbox;
 use App\Telegram\Transport\TelegramRequestFailed;
 use App\Telegram\Transport\TelegramUpdate;
 use App\Telegram\Transport\UpdateStatus;
-use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Support\Traits\Localizable;
 
 /** Whether only users of the system are in the team group, and whether the bot can work there (A-50). */
 final readonly class TeamGroupCheck
 {
-    use Localizable;
-
     private const string PRIVACY_TOLD = 'team-group:privacy-told';
 
     public function __construct(
         private TeamGroupService $groups,
         private TelegramClient $telegram,
         private TeamMessages $group,
-        private TelegramOutbox $outbox,
+        private TechnicalContact $contact,
     ) {}
 
     /** Asks Telegram. Never call it inside a transaction. */
@@ -72,7 +67,7 @@ final readonly class TeamGroupCheck
         }
         DB::transaction(function (): void {
             if ($this->groups->setStatus(TeamGroupStatus::Unreachable)) {
-                $this->tellLinker(fn () => __('The bot cannot reach the team group. Add it to the group again; what was saved meanwhile is posted then.'));
+                $this->contact->tell(fn () => __('The bot cannot reach the team group. Add it to the group again; what was saved meanwhile is posted then.'), 'group:told');
             }
         });
 
@@ -87,7 +82,7 @@ final readonly class TeamGroupCheck
             $this->groups->get()->status === TeamGroupStatus::Paused ?: $this->group->post(
                 fn () => new Message('⏸️ '.__('The bot has stopped in this group, because someone here is not a user of the system. Operations written now are not recorded.')), OutboxMessage::PAUSED.Str::ulid());
             if ($this->groups->setStatus(TeamGroupStatus::Paused)) {
-                $this->tellLinker(fn () => __('Someone in the team group is not a user of the system, so nothing is posted or recorded there. It continues a few minutes after they have left the group.'));
+                $this->contact->tell(fn () => __('Someone in the team group is not a user of the system, so nothing is posted or recorded there. It continues a few minutes after they have left the group.'), 'group:told');
             }
         });
     }
@@ -127,18 +122,7 @@ final readonly class TeamGroupCheck
         if ($readsAll) {
             Cache::forget(self::PRIVACY_TOLD);
         } elseif (Cache::add(self::PRIVACY_TOLD, true, now()->addDay())) {
-            $this->tellLinker(fn () => __('The bot cannot read the messages of the team group. In @BotFather send /setprivacy, choose the bot and then Disable. Then remove the bot from the group and add it again.'));
-        }
-    }
-
-    /** @param Closure(): string $text made in their language */
-    private function tellLinker(Closure $text): void
-    {
-        $linker = $this->groups->get()->linkedBy;
-        $link = $linker?->is_active === true ? $linker->telegramLink : null;
-        $link ??= TelegramLink::query()->whereHas('user', fn ($user) => $user->where('is_active', true))->orderBy('id')->first();
-        if ($link !== null) {
-            $this->withLocale($link->user->locale, fn () => $this->outbox->send($link->telegram_user_id, new Message($text()), $this->key('told')));
+            $this->contact->tell(fn () => __('The bot cannot read the messages of the team group. In @BotFather send /setprivacy, choose the bot and then Disable. Then remove the bot from the group and add it again.'), 'group:told');
         }
     }
 

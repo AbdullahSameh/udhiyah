@@ -241,6 +241,28 @@ final class Show
         };
     }
 
+    public static function healthCheck(string $name): string
+    {
+        return match ($name) {
+            'database' => __('Database'),
+            'redis' => __('Queue memory'),
+            'scheduler' => __('Scheduled work'),
+            'telegram' => __('Messages of the bot'),
+            'workers' => __('The bot'),
+            default => $name,
+        };
+    }
+
+    public static function health(string $state): string
+    {
+        return match ($state) {
+            'ok' => __('Works'),
+            'stale' => __('Late'),
+            'down' => __('Down'),
+            default => __('Unknown'),
+        };
+    }
+
     public static function userStatus(User $user): string
     {
         return $user->is_active ? __('Can sign in') : __('Deactivated');
