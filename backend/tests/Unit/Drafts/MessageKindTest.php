@@ -41,3 +41,17 @@ it('takes no verb for a name', function (string $text) {
 it('reads the name after a preposition', function (string $text, string $name) {
     expect(new MessageReader()->read($text)->name)->toBe($name);
 })->with([['حجز لأحمد', 'أحمد'], ['حجز لإبراهيم علي', 'إبراهيم علي'], ['حجز ليلى', 'ليلى'], ['حجز لؤي', 'لؤي'], ['لأحمد محمد حجز ربع', 'أحمد محمد']]);
+
+it('takes a payment from a woman for money that came in, and asks when somebody may have paid it out', function (string $text, ?DraftType $type) {
+    $facts = new MessageReader()->read($text);
+    expect($facts->kindInGroup())->toBe($type)->and($facts->kind())->toBe($type);
+})->with([
+    ['الحاجة عزة. 01230965352 دفعت 24000', DraftType::CustomerPayment], ['01230965352 الحاجه عزه دفعت 24000 كاش', DraftType::CustomerPayment], ['وردة 01012345678 حولت 5000 جنيه انستا باي', DraftType::CustomerPayment],
+    ['أم أحمد دفعت 5000 01012345678', DraftType::CustomerPayment], ['مدام نجلاء 01012345678 دفعت 5000 عربون', DraftType::CustomerPayment],
+    ['دفعت 5000 01012345678', null], ['دفعت لعزة 01012345678 5000', null], ['أنا دفعت 5000 01012345678', null], ['أحمد 01012345678 دفعت 5000', null], ['وردة 01012345678 دفعت لها 5000', null],
+    ['وردة 01012345678 دفعت 5000 للمزرعة', null], ['وردة 01012345678 دفعت 5000 للعميل', null], ['وردة 01012345678 رجعت 5000', null], ['وردة 01012345678 دفعت ورجعت 5000', null], ['الحاجة عزة دفعت 5000', null],
+]);
+
+it('takes no way of paying for a name', function (string $text) {
+    expect(new MessageReader()->read($text)->name)->toBe('أحمد');
+})->with(['دفع 5000 انستا باي أحمد 01012345678', 'استلمت 5000 انستاباي، من أحمد', 'تحويل بنكي 5000 من أحمد', 'بفودافون كاش 5000 من أحمد', 'انستا 5000 من أحمد']);

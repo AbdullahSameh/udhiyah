@@ -29,6 +29,12 @@ final class MessageReader
 
     private const array UNCLEAR = ['مزرعه', 'مزارع', 'استرداد', 'رجع', 'رجعت', 'رجوع', 'مرتجع', 'رد', 'رديت', 'دفعت', 'حولت', 'ذبح', 'جزار', 'مصروف', 'مصاريف', 'farm', 'refund', 'butcher', 'expense'];
 
+    /** "She paid" and "I paid" are written the same. */
+    private const array SHE_OR_I_PAID = ['دفعت', 'حولت'];
+
+    /** Before the name of a woman; most other names of women end in ة. */
+    private const array HER_TITLES = ['الحاجه', 'حاجه', 'مدام', 'ام'];
+
     private const array SHARES = ['نصف' => 2, 'نص' => 2, 'ثلث' => 3, 'تلت' => 3, 'ربع' => 4, 'خمس' => 5, 'سدس' => 6, 'سبع' => 7, 'half' => 2, 'quarter' => 4];
 
     private const array PLURAL_SHARES = ['انصاف' => 2, 'اثلاث' => 3, 'ارباع' => 4, 'اخماس' => 5, 'اسداس' => 6, 'اسباع' => 7, 'quarters' => 4];
@@ -98,6 +104,7 @@ final class MessageReader
         $amounts = $isMoney ? [] : $this->amounts($plain, $used);
         $name = $this->name($words, $plain);
         $hasSum = $isMoney || $phones !== [] || array_any($amounts, fn (Money $m) => $m->piasters >= MessageFacts::LEAST_IN_GROUP);
+        $isPaidByHer = $phones !== [] && self::isPaidByHer($words, $plain);
         // "أحمد ربع" and nothing else.
         $isNameAndShare = $name !== null && count($words) === count(explode(' ', $name)) + 1;
 
@@ -107,9 +114,9 @@ final class MessageReader
             count($shares) === 1 ? $shares[0] : null,
             $method,
             $name,
-            array_intersect($plain, self::PAID) !== [] || ($hasSum && array_intersect($plain, self::RECEIVED) !== []),
+            $isPaidByHer || array_intersect($plain, self::PAID) !== [] || ($hasSum && array_intersect($plain, self::RECEIVED) !== []),
             array_intersect($plain, self::BOOKED) !== [],
-            array_intersect($plain, self::UNCLEAR) !== [],
+            ! $isPaidByHer && array_intersect($plain, self::UNCLEAR) !== [],
             preg_match('/[?؟]/u', $text) === 1,
             $isNameAndShare || array_intersect($plain, [...self::COWS, ...self::WANTS]) !== [],
             $isMoney || $this->hasUnreadAmount($plain, $used),
@@ -206,7 +213,7 @@ final class MessageReader
 
     private function isMethodWord(string $word): bool
     {
-        $word = trim(ArabicText::normalizeForComparison($word), '.,،');
+        $word = mb_trim(ArabicText::normalizeForComparison($word), '.,،'); // trim() would cut letters in two
 
         return in_array(preg_replace('/^(?:و|ب|بال)(?=.{3})/u', '', $word), ['فودافون', 'كاش', 'انستا', 'انستاباي', 'باي', 'تحويل', 'بنكي', 'محفظه', 'نقدي', 'نقدا', 'vodafone', 'cash', 'instapay', 'insta', 'pay', 'wallet', 'bank', 'transfer'], true)
             || in_array($word, ['باي', 'بنكي'], true);
@@ -312,6 +319,25 @@ final class MessageReader
     private static function isNumberWord(string $word): bool
     {
         return in_array($word, self::NUMBERS, true) || preg_match('/^(?:تلت|تلات|ثلاث|ربع|اربع|خمس|ست|سبع|تمن|ثمان|تسع)(?:ميه|مائه|مئه|مايه|ميت)$/u', $word) === 1;
+    }
+
+    /**
+     * "الحاجة عزة 01012345678 دفعت 5000": a woman comes first, and nobody is mentioned after the verb who may have got the money.
+     *
+     * @param  list<string>  $words
+     * @param  list<string>  $plain
+     */
+    private static function isPaidByHer(array $words, array $plain): bool
+    {
+        $verbs = array_keys(array_intersect($plain, self::UNCLEAR));
+        if (count($verbs) !== 1 || ! in_array($plain[$verbs[0]], self::SHE_OR_I_PAID, true)) {
+            return false;
+        }
+        $first = array_find_key($words, fn (string $word) => $word !== '#');
+        $isHer = $first < $verbs[0] && (in_array($plain[$first], self::HER_TITLES, true) || (str_ends_with($words[$first], 'ة') && ! in_array($plain[$first], self::vocabulary(), true)));
+
+        return $isHer && array_all(array_slice($plain, $verbs[0] + 1, null, true), fn (string $word, int $i) => ! str_starts_with($words[$i], 'ل')
+            && (preg_match('/^[#\d]/', $word) === 1 || in_array($word, self::vocabulary(), true)));
     }
 
     /**
