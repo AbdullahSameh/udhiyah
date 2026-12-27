@@ -71,6 +71,7 @@ return [
     'email_taken' => 'There is already a user with this email.',
     'invalid_email' => 'The email ":value" is not valid.',
     'password_too_short' => 'The password must have at least :min characters.',
+    'password_too_obvious' => 'The password can\'t be the person\'s own name or email address.',
     'cannot_deactivate_yourself' => 'You cannot deactivate yourself. Ask another user to do it.',
     'link_code_invalid' => 'This code is wrong or has expired. Create a new one in the panel.',
     'group_code_invalid' => 'This code is wrong or has expired. Create a new one in the panel.',

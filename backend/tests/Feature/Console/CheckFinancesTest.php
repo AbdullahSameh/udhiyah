@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Domain\Finance\CorrectionService;
 use App\Domain\Finance\FinanceCheck;
+use App\Monitoring\AlertKind;
+use App\Monitoring\SystemAlert;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
@@ -107,4 +109,17 @@ it('posts one line a day in the team group when it finds a problem', function ()
     $this->artisan('app:check-finances')->assertExitCode(1);
 
     expect(sentToGroup()->count())->toBe($before + 1)->and(groupText())->toStartWith('⚠️')->toContain('1')->not->toContain($r->reference)->not->toContain('سري');
+});
+
+it('opens a technical alert, and closes it when the figures are right again', function () {
+    $r = reservation(season(), customer());
+    cancelReservation($r);
+    $keep = fn (int $amount) => breakRows(fn () => DB::table('reservations')->where('id', $r->id)->update(['kept_amount' => $amount, 'kept_reason' => $amount === 0 ? null : 'x']));
+
+    $keep(100);
+    $this->artisan('app:check-finances')->assertFailed();
+    expect(SystemAlert::sole())->kind->toBe(AlertKind::Finance)->count->toBe(1)->closed_at->toBeNull();
+    $keep(0);
+    $this->artisan('app:check-finances')->assertSuccessful();
+    expect(SystemAlert::sole()->closed_at)->not->toBeNull();
 });

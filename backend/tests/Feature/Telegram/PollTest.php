@@ -54,3 +54,12 @@ it('says what is missing without a token', function () {
     $this->artisan('telegram:poll')->expectsOutputToContain('TELEGRAM_BOT_TOKEN')->assertFailed();
     Http::assertNothingSent();
 });
+
+it('does not take a bot away from a server', function () {
+    Http::fake(['*/getWebhookInfo' => Http::response(['ok' => true, 'result' => ['url' => 'https://panel.example.com/x']]), '*' => Http::response(['ok' => true, 'result' => []])]);
+    $this->artisan('telegram:poll', ['--times' => 1])->expectsOutputToContain('This bot is connected to a server. Use a test bot.')->assertFailed();
+    Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), '/deleteWebhook'));
+
+    $this->artisan('telegram:poll', ['--times' => 1, '--take-over' => true])->assertSuccessful();
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/deleteWebhook'));
+});

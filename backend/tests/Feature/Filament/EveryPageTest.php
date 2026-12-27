@@ -2,10 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Domain\Drafts\DraftType;
-use App\Domain\Farms\FarmService;
-use App\Domain\Finance\ReceiptService;
-use App\Domain\Groups\GroupAllocationService;
 use App\Filament\Pages\Reports\ReportPage;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Field;
@@ -13,28 +9,8 @@ use Filament\Infolists\Components\Entry;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 
 use function Pest\Livewire\livewire;
-
-/** One of everything, with every kind of value filled in. */
-function fullSeason(): void
-{
-    Storage::fake('receipts');
-    $s = season(priceEgp: '200', feeEgp: '5000');
-    $o = farmOrder($s, priceEgp: '197');
-    $c = cow($o, '450', 'A-1');
-    $g = group($s);
-    addMembers($g, [reservation($s, customer(secondPhone: '01012345678'), '1/4', 'مستفيد')]);
-    assignCow($g, $c);
-    app(GroupAllocationService::class)->assignCow(actor(), $g, cow($o), replace: true, reason: 'تبديل');
-    app(FarmService::class)->addInstallment(actor(), $o);
-    $r = reservation($s, customer('01212345678'));
-    $tx = pay($r->customer, $s, '500', [[$r, '400']]);
-    app(ReceiptService::class)->attach(actor(), $tx, temporaryFile(jpeg()));
-    payFarm($o->farm, $s, '300', [[$o, '200']]);
-    draft(DraftType::CustomerPayment, ['payer' => $r->customer_id, 'amount' => '700', 'method' => 'cash']);
-}
 
 /** @return Collection<string, class-string> every page class of every resource, by its name in the route */
 function resourcePages(string $kind): Collection
@@ -46,7 +22,7 @@ it('opens every list, create and view page in both languages', function (string 
     fullSeason();
     $this->actingAs(user()->forceFill(['locale' => $locale]));
     $resources = Filament::getPanel('admin')->getResources();
-    expect($resources)->toHaveCount(10);
+    expect($resources)->toHaveCount(11);
 
     foreach ($resources as $resource) {
         $record = $resource::getModel()::query()->first();

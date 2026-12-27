@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Telegram\Transport\BotCommands;
 use App\Telegram\Transport\TelegramClient;
 use App\Telegram\Transport\TelegramRequestFailed;
 use App\Telegram\Transport\TelegramUpdate;
 use App\Telegram\Transport\UpdateStore;
+use App\Telegram\Transport\Webhook;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Sleep;
 
-#[Signature('telegram:poll {--times= : Ask this many times, then stop}')]
+#[Signature('telegram:poll {--times= : Ask this many times, then stop} {--take-over : Disconnect the test bot from a server first}')]
 #[Description('Development only: fetch messages from Telegram without a public address. Stop it with Ctrl+C.')]
 class TelegramPoll extends Command
 {
     private const int WAIT_SECONDS = 25;
 
-    private const array COMMANDS = ['menu' => 'Menu', 'pending' => 'Unfinished operations', 'reports' => 'Reports', 'language' => 'Language', 'cancel' => 'Stop answering the question'];
-
-    public function handle(TelegramClient $telegram, UpdateStore $updates): int
+    public function handle(TelegramClient $telegram, UpdateStore $updates, Webhook $webhook, BotCommands $commands): int
     {
         if (app()->isProduction()) {
             $this->error('The live bot uses the webhook.');
@@ -40,8 +40,13 @@ class TelegramPoll extends Command
         while ($times === null || $times-- > 0) {
             try {
                 if (! $isReady) {
-                    $telegram->call('deleteWebhook');
-                    $this->setCommands($telegram);
+                    if (! $this->option('take-over') && $webhook->state()->isSet) {
+                        $this->error('This bot is connected to a server. Use a test bot.');
+
+                        return self::FAILURE;
+                    }
+                    $webhook->remove();
+                    $commands->publish();
                     $isReady = true;
                     $this->info('Waiting for messages.');
                 }
@@ -75,16 +80,5 @@ class TelegramPoll extends Command
         }
 
         return self::SUCCESS;
-    }
-
-    /** The list that Telegram shows beside the text field, in both languages. */
-    private function setCommands(TelegramClient $telegram): void
-    {
-        foreach (['ar', 'en'] as $locale) {
-            $telegram->call('setMyCommands', [
-                ...($locale === 'en' ? ['language_code' => 'en'] : []),
-                'commands' => array_map(fn (string $name, string $text) => ['command' => $name, 'description' => __($text, locale: $locale)], array_keys(self::COMMANDS), self::COMMANDS),
-            ]);
-        }
     }
 }

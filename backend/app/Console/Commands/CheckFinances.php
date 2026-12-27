@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Domain\Finance\FinanceCheck;
 use App\Domain\Shared\BusinessDate;
+use App\Monitoring\AlertKind;
+use App\Monitoring\Alerts;
 use App\Telegram\Group\TeamMessages;
 use App\Telegram\Screens\Message;
 use Illuminate\Console\Attributes\Description;
@@ -20,6 +22,7 @@ class CheckFinances extends Command
     public function handle(FinanceCheck $check): int
     {
         $problems = $check->problems();
+        rescue(fn () => app(Alerts::class)->report(AlertKind::Finance, $problems !== [], count($problems)));
         if ($problems === []) {
             $this->info('No problems found');
 

@@ -12,7 +12,7 @@ use Filament\Schemas\Schema;
 class UserForm
 {
     /** Where a refusal is shown. */
-    public const array ERROR_FIELDS = ['email_taken' => 'email', 'invalid_email' => 'email', 'password_too_short' => 'password'];
+    public const array ERROR_FIELDS = ['email_taken' => 'email', 'invalid_email' => 'email', 'password_too_short' => 'password', 'password_too_obvious' => 'password'];
 
     public static function configure(Schema $schema): Schema
     {

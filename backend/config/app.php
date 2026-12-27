@@ -72,6 +72,9 @@ return [
     // Dates are stored in UTC and shown in this timezone.
     'display_timezone' => 'Africa/Cairo',
 
+    // The short commit id, set when the production image is built.
+    'release' => env('APP_RELEASE'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

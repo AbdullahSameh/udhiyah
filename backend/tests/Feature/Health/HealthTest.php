@@ -14,9 +14,11 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
 
+beforeEach(fn () => fakeWorkers());
+
 it('reports core health and a fresh scheduler heartbeat', function () {
     $this->artisan('app:heartbeat')->assertSuccessful();
-    $this->getJson('/health/core')->assertOk()->assertExactJson(['status' => 'ok', 'checks' => ['database' => 'ok', 'redis' => 'ok', 'scheduler' => 'ok', 'telegram' => 'ok']]);
+    $this->getJson('/health/core')->assertOk()->assertExactJson(['status' => 'ok', 'checks' => ['database' => 'ok', 'redis' => 'ok', 'scheduler' => 'ok', 'telegram' => 'ok', 'workers' => 'ok']]);
 });
 it('is degraded, not down, when the heartbeat is stale', function () {
     $this->artisan('app:heartbeat');
@@ -28,12 +30,12 @@ it('reports AI separately from core', fn () => $this->getJson('/health/ai')->ass
 it('is degraded when the scheduler never ran or Redis is down', function () {
     Redis::shouldReceive('connection')->with('health')->andThrow(new RedisException('gone'));
     $this->getJson('/health/core')->assertOk()
-        ->assertExactJson(['status' => 'degraded', 'checks' => ['database' => 'ok', 'redis' => 'down', 'scheduler' => 'stale', 'telegram' => 'ok']]);
+        ->assertExactJson(['status' => 'degraded', 'checks' => ['database' => 'ok', 'redis' => 'down', 'scheduler' => 'stale', 'telegram' => 'ok', 'workers' => 'unknown']]);
 });
 it('is down with 503 when the database is down', function () {
     DB::shouldReceive('select')->andThrow(new PDOException('gone'));
     $this->getJson('/health/core')->assertStatus(503)
-        ->assertExactJson(['status' => 'down', 'checks' => ['database' => 'down', 'redis' => 'ok', 'scheduler' => 'unknown', 'telegram' => 'unknown']]);
+        ->assertExactJson(['status' => 'down', 'checks' => ['database' => 'down', 'redis' => 'ok', 'scheduler' => 'unknown', 'telegram' => 'unknown', 'workers' => 'ok']]);
 });
 it('needs neither a session nor Redis to answer', function (string $uri) {
     $middleware = Route::gatherRouteMiddleware(Route::getRoutes()->match(request()->create($uri)));
@@ -69,4 +71,9 @@ it('is degraded when a message or an answer waits longer than 5 minutes', functi
     $check('ok');
     $this->travel(6)->minutes();
     $check('stale');
+});
+it('is degraded when no worker runs (AC-70)', function () {
+    fakeWorkers(false);
+    $this->artisan('app:heartbeat');
+    $this->getJson('/health/core')->assertOk()->assertJsonPath('status', 'degraded')->assertJsonPath('checks.workers', 'down');
 });

@@ -41,7 +41,9 @@
             "tests/Support/Concurrency.php",
             "tests/Support/TelegramBuilders.php",
             "tests/Support/GroupBuilders.php",
-            "tests/Support/DraftBuilders.php"
+            "tests/Support/DraftBuilders.php",
+            "tests/Support/MonitoringBuilders.php",
+            "tests/Support/PageBuilders.php"
         ]
     },
     "scripts": {

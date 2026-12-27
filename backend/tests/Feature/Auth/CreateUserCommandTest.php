@@ -12,16 +12,16 @@ it('creates an active user with a hashed password, in Arabic', function () {
     $u = User::where('email', 'user@example.test')->sole();
     expect($u->is_active)->toBeTrue()->and($u->locale)->toBe('ar')->and(Hash::check('correct-horse-battery', $u->password))->toBeTrue();
 });
-it('accepts a simple password of 8 characters (D-35)', function (string $password) {
+it('accepts a simple password of 12 characters (D-45)', function (string $password) {
     $this->artisan('app:create-user', ['email' => 'user@example.test', '--name' => 'x'])
         ->expectsQuestion('Password', $password)->expectsQuestion('Confirm password', $password)->assertSuccessful();
     expect(Hash::check($password, User::sole()->password))->toBeTrue();
-})->with(['abcdefgh', '12345678', 'كلمةالسر']);
+})->with(['abcdefghijkl', '123456789012', 'كلمةالسرهناا']);
 
-it('says the minimum length first and refuses 7 characters at once', function () {
+it('says the minimum length first and refuses 11 characters at once', function () {
     $this->artisan('app:create-user', ['email' => 'x@example.test', '--name' => 'x'])
-        ->expectsOutputToContain('at least 8 characters')
-        ->expectsQuestion('Password', 'abcdefg')->assertFailed();
+        ->expectsOutputToContain('at least 12 characters')
+        ->expectsQuestion('Password', 'abcdefghijk')->assertFailed();
     expect(User::count())->toBe(0);
 });
 

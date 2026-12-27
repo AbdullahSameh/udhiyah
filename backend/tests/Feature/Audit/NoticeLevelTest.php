@@ -4,18 +4,6 @@ declare(strict_types=1);
 
 use App\Presentation\NoticeLevel;
 use App\Presentation\OperationNotice;
-use Illuminate\Support\Facades\File;
-
-/** @return list<string> every action the code writes to the log */
-function auditActions(): array
-{
-    $written = collect(File::allFiles(app_path('Domain')))->merge(File::allFiles(app_path('Telegram')))
-        ->flatMap(fn ($f) => preg_match_all('/->record(?:System)?\([^;]*;/', $f->getContents(), $m) ? $m[0] : [])
-        ->flatMap(fn (string $call) => preg_match_all("/'([a-z_]+\.[a-z_]+)'/", $call, $m) ? $m[1] : []);
-    $details = collect(File::allFiles(app_path('Domain')))->flatMap(fn ($f) => preg_match_all("/details->save\(\\\$actor, '(\w+)'/", $f->getContents(), $m) ? $m[1] : []);
-
-    return $written->merge($details->map(fn (string $entity) => "{$entity}.details_changed"))->merge(['season.selling_price_set', 'season.slaughter_fee_set'])->unique()->sort()->values()->all();
-}
 
 it('has a level and a title for every audit action in the code', function () {
     $actions = auditActions();
