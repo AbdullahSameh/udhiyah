@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $link_id
  * @property int|null $draft_id
  * @property string|null $awaiting name of the field a typed answer is for
- * @property array<string, mixed> $data see Sessions
+ * @property array<string, mixed> $data see Asked
  * @property CarbonImmutable $expires_at
  * @property-read OperationDraft|null $draft
  */
@@ -25,12 +25,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class TelegramSession extends Model
 {
     public $timestamps = false;
-
-    /** The operation in front of the user, while it can still be changed. */
-    public function openDraft(): ?OperationDraft
-    {
-        return $this->expires_at->isFuture() && $this->draft?->isOpen() === true ? $this->draft : null;
-    }
 
     /** @return BelongsTo<OperationDraft, $this> */
     public function draft(): BelongsTo

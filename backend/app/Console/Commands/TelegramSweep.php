@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Domain\Drafts\DraftSweeper;
+use App\Domain\Team\TeamGroup;
 use App\Telegram\Jobs\ProcessTelegramChat;
 use App\Telegram\Jobs\SendTelegramOutbox;
 use App\Telegram\Transport\OutboxMessage;
@@ -29,7 +30,12 @@ class TelegramSweep extends Command
             ->distinct()->pluck('telegram_user_id')
             ->each(fn (int $user) => ProcessTelegramChat::dispatch($user));
 
-        if (OutboxMessage::query()->where('status', OutboxStatus::Pending)->where('next_attempt_at', '<=', now())->exists()) {
+        // A group has a number below zero. Another one is linked by now, or none.
+        OutboxMessage::query()->where('status', OutboxStatus::Pending)->where('chat_id', '<', 0)
+            ->whereNotIn('chat_id', TeamGroup::query()->whereNotNull('chat_id')->select('chat_id'))
+            ->update(['status' => OutboxStatus::Failed, 'last_error' => 'The group is no longer linked.']);
+
+        if (OutboxMessage::query()->sendable()->where('next_attempt_at', '<=', now())->exists()) {
             SendTelegramOutbox::dispatch();
         }
 

@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Health;
 
 use App\Console\Commands\Heartbeat;
+use App\Domain\Team\TeamGroup;
+use App\Domain\Team\TeamGroupStatus;
 use App\Http\Controllers\Controller;
 use App\Telegram\Transport\OutboxMessage;
-use App\Telegram\Transport\OutboxStatus;
 use App\Telegram\Transport\TelegramUpdate;
 use App\Telegram\Transport\UpdateStatus;
 use Illuminate\Http\JsonResponse;
@@ -57,7 +58,9 @@ class CoreHealthController extends Controller
     {
         $since = now()->subMinutes(self::STALE_AFTER_MINUTES);
         $isLate = TelegramUpdate::query()->where('status', UpdateStatus::Received)->where('received_at', '<', $since)->exists()
-            || OutboxMessage::query()->where('status', OutboxStatus::Pending)->where('created_at', '<', $since)->exists();
+            || OutboxMessage::query()->sendable()->where('created_at', '<', $since)
+                // The bot was removed from it, and the user who linked it knows.
+                ->whereNotIn('chat_id', TeamGroup::query()->where('status', TeamGroupStatus::Unreachable)->select('chat_id'))->exists();
 
         return $isLate ? 'stale' : 'ok';
     }

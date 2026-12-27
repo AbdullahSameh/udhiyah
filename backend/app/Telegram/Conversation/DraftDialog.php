@@ -35,7 +35,7 @@ final readonly class DraftDialog
         private SplitEditor $split,
         private ReviewCard $card,
         private AnswerReader $reader,
-        private Sessions $sessions,
+        private DraftMemory $sessions,
     ) {}
 
     /** The next question, or the card when nothing is missing. */
@@ -94,13 +94,13 @@ final readonly class DraftDialog
     }
 
     /** A typed answer to the question in the session. */
-    public function type(User $user, TelegramSession $session, OperationDraft $draft, string $text): Message
+    public function type(User $user, Asked $session, OperationDraft $draft, string $text): Message
     {
         $field = $this->drafts->field($draft, (string) $session->awaiting);
-        if ($field === null || $session->data[Sessions::VERSION] !== $draft->version) {
+        if ($field === null || $session->data[Asked::VERSION] !== $draft->version) {
             return $this->show($user, $draft, (new StaleDraft)->userMessage());
         }
-        $split = $session->data[Sessions::SPLIT] ?? null;
+        $split = $session->data[Asked::SPLIT] ?? null;
 
         try {
             if ($split !== null) {
@@ -120,7 +120,7 @@ final readonly class DraftDialog
 
     public function ask(User $user, OperationDraft $draft, DraftField $field, int $page = 0, ?string $search = null, ?string $notice = null): Message
     {
-        $this->sessions->expect($user, $draft, $field->name, $search === null ? [] : [Sessions::SEARCH => $search]);
+        $this->sessions->expect($user, $draft, $field->name, $search === null ? [] : [Asked::SEARCH => $search]);
         $question = $this->wizard->question($draft, $field, $page, $search);
 
         return $notice === null ? $question : $question->above($notice);
@@ -136,16 +136,16 @@ final readonly class DraftDialog
     {
         $actor = ActorContext::telegram($user);
         $session = $this->sessions->of($user);
-        $data = $session !== null && $session->draft_id === $draft->id ? $session->data : [];
+        $data = $session !== null && $session->isAbout($draft) ? $session->data : [];
         [$name, $value] = array_pad(explode(':', $press->argument, 2), 2, '');
         $field = fn (): DraftField => $this->drafts->field($draft, $name) ?? throw new InvalidAnswer;
 
         return match ($press->action) {
-            DraftAction::Answer => $this->show($user, $this->drafts->answer($actor, $draft, [$name => $this->reader->pressed($field(), $value, $draft->given(), $data[Sessions::SEARCH] ?? null)], $draft->version)),
+            DraftAction::Answer => $this->show($user, $this->drafts->answer($actor, $draft, [$name => $this->reader->pressed($field(), $value, $draft->given(), $data[Asked::SEARCH] ?? null)], $draft->version)),
             DraftAction::Ask => $this->ask($user, $draft, $field()),
-            DraftAction::Page => isset($data[Sessions::SPLIT])
-                ? $this->showSplit($user, $draft, $field(), $data[Sessions::SPLIT], min((int) $value, 9999), $data[Sessions::SEARCH] ?? null)
-                : $this->ask($user, $draft, $field(), min((int) $value, 9999), $data[Sessions::SEARCH] ?? null),
+            DraftAction::Page => isset($data[Asked::SPLIT])
+                ? $this->showSplit($user, $draft, $field(), $data[Asked::SPLIT], min((int) $value, 9999), $data[Asked::SEARCH] ?? null)
+                : $this->ask($user, $draft, $field(), min((int) $value, 9999), $data[Asked::SEARCH] ?? null),
             DraftAction::Edit => $this->wizard->fields($draft),
             DraftAction::Confirm => $this->confirm($user, $draft),
             DraftAction::Accept => $this->confirm($user, $this->drafts->accept($actor, $draft, DraftWarning::tryFrom($press->argument) ?? throw new InvalidAnswer, $draft->version)),
@@ -153,7 +153,7 @@ final readonly class DraftDialog
             DraftAction::Kind => $this->chooseType($user, $draft, DraftType::tryFrom($press->argument) ?? throw new InvalidAnswer),
             DraftAction::OtherKind => $this->otherKind($user, $draft),
             DraftAction::WithoutReceipt => $this->show($user, $this->drafts->continueWithoutReceipt($actor, $draft, $draft->version)),
-            DraftAction::Split => $this->pressInSplit($user, $draft, $data[Sessions::SPLIT] ?? null, $press->argument),
+            DraftAction::Split => $this->pressInSplit($user, $draft, $data[Asked::SPLIT] ?? null, $press->argument),
             default => $this->show($user, $draft),
         };
     }
@@ -257,7 +257,7 @@ final readonly class DraftDialog
     /** @param array{lines: list<array<string, int>>, target: string|null} $state */
     private function showSplit(User $user, OperationDraft $draft, DraftField $field, array $state, int $page = 0, ?string $search = null): Message
     {
-        $this->sessions->expect($user, $draft, $field->name, [Sessions::SPLIT => $state, ...($search === null ? [] : [Sessions::SEARCH => $search])]);
+        $this->sessions->expect($user, $draft, $field->name, [Asked::SPLIT => $state, ...($search === null ? [] : [Asked::SEARCH => $search])]);
 
         return $this->split->message($draft, $field, $state, $page, $search);
     }

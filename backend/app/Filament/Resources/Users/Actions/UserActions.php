@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Users\Actions;
 
 use App\Domain\Shared\ActorContext;
+use App\Domain\Shared\OneTimeCode;
+use App\Domain\Team\TeamGroupService;
 use App\Domain\Users\TelegramLinkService;
 use App\Domain\Users\UserService;
 use App\Filament\Resources\Users\Schemas\UserForm;
@@ -27,7 +29,8 @@ class UserActions
                 ->visible(fn (User $record): bool => $record->is_active && $record->telegramLink === null),
             DomainAction::make('unlinkTelegram', fn (ActorContext $actor, array $data, User $record) => app(TelegramLinkService::class)->unlink($actor, $record))
                 ->label(__('Remove the Telegram link'))->color('gray')->requiresConfirmation()
-                ->modalDescription(__('The bot stops answering this account at once.'))
+                ->modalDescription(fn (): string => __('The bot stops answering this account at once.').self::groupReminder())
+                ->successNotificationTitle(fn (): string => __('Saved').self::groupReminder())
                 ->visible(fn (User $record): bool => $record->telegramLink !== null),
             DomainAction::make('editDetails', fn (ActorContext $actor, array $data, User $record) => app(UserService::class)
                 ->updateDetails($actor, $record, $data['name'], $data['email']), UserForm::ERROR_FIELDS)
@@ -39,7 +42,8 @@ class UserActions
                 ->label(__('Set a new password'))->color('gray')
                 ->schema([UserForm::password()]),
             self::activation('deactivate', false)->label(__('Deactivate'))->color('danger')
-                ->modalDescription(__('This person can no longer use the panel or the bot. What they recorded stays.')),
+                ->modalDescription(fn (): string => __('This person can no longer use the panel or the bot. What they recorded stays.').self::groupReminder())
+                ->successNotificationTitle(fn (): string => __('Saved').self::groupReminder()),
             self::activation('activate', true)->label(__('Activate')),
         ];
     }
@@ -51,11 +55,17 @@ class UserActions
             ->visible(fn (User $record): bool => $record->is_active !== $active && ($active || $record->id !== auth()->id()));
     }
 
+    /** Telegram keeps showing the group to them, and the bot can't remove anyone. */
+    private static function groupReminder(): string
+    {
+        return app(TeamGroupService::class)->get()->chat_id === null ? '' : '. '.__('Remove them from the Telegram group too.');
+    }
+
     private static function showCode(string $code): void
     {
         $bot = config()->string('telegram.username');
         $lines = [
-            __('Send this link to the user. It works once, for :minutes minutes:', ['minutes' => TelegramLinkService::CODE_MINUTES]),
+            __('Send this link to the user. It works once, for :minutes minutes:', ['minutes' => OneTimeCode::MINUTES]),
             ...($bot === '' ? [] : ["https://t.me/{$bot}?start={$code}"]),
             __('Or send this to the bot: :command', ['command' => "/start {$code}"]),
         ];

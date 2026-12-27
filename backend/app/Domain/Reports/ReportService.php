@@ -27,6 +27,7 @@ use App\Domain\Reservations\Reservation;
 use App\Domain\Seasons\Season;
 use App\Support\Money;
 use App\Support\ShareFraction;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -161,6 +162,8 @@ final readonly class ReportService
             ->when($filter->method, fn (QueryBuilder $query, $method) => $query->where('t.method', $method->value))
             ->when($filter->customer, fn (QueryBuilder $query, Customer $customer) => $query->where('t.customer_id', $customer->id))
             ->when($filter->farm, fn (QueryBuilder $query, Farm $farm) => $query->where('t.farm_id', $farm->id))
+            ->when($filter->recordedAfter !== null || $filter->recordedUntil !== null, fn (QueryBuilder $query) => $query
+                ->whereIn('t.id', self::recorded($filter->recordedAfter, $filter->recordedUntil)->select('entity_id')))
             ->groupByRaw('1')
             ->selectRaw("concat_ws(':', coalesce(original.type, t.type), t.outflow_category) as line")
             ->selectRaw('sum(CASE WHEN t.reverses_tx_id IS NULL THEN t.amount ELSE -t.amount END)::bigint as piasters')
@@ -176,6 +179,43 @@ final readonly class ReportService
             slaughtering: $line(TransactionType::OtherOutflow, OutflowCategory::Slaughtering),
             otherOutflows: $line(TransactionType::OtherOutflow, OutflowCategory::Other),
         );
+    }
+
+    /**
+     * What was recorded after the first moment, until and with the last one.
+     *
+     * @param  list<string>  $notCounted  actions of the log that aren't an operation by themselves
+     */
+    public function activity(CarbonImmutable $after, CarbonImmutable $until, array $notCounted): TeamActivity
+    {
+        $log = DB::table('audit_logs')->where('created_at', '>', $after)->where('created_at', '<=', $until);
+        $count = fn (string ...$actions): int => (clone $log)->whereIn('action', $actions)->distinct()->count('operation_id');
+        $byUser = (clone $log)->whereNotNull('operation_id')->whereNotNull('actor_user_id')->whereNotIn('action', $notCounted)
+            ->groupBy('actor_user_id')->orderBy('actor_user_id')
+            ->selectRaw('actor_user_id, count(DISTINCT operation_id) as operations')->pluck('operations', 'actor_user_id');
+        $backDated = self::recorded($after, $until)
+            ->join('financial_transactions as t', 't.id', '=', 'audit_logs.entity_id')
+            ->whereNull('t.reverses_tx_id')->whereNull('t.correction_of_tx_id')
+            ->whereRaw('t.occurred_on < (audit_logs.created_at AT TIME ZONE ?)::date', [config()->string('app.display_timezone')])
+            ->distinct()->count('audit_logs.operation_id');
+
+        return new TeamActivity(
+            cashFlow: $this->cashFlow(new CashFlowFilter(recordedAfter: $after, recordedUntil: $until)),
+            reservations: $count('reservation.created'),
+            cancelledReservations: $count('reservation.cancelled'),
+            corrections: $count('transaction.corrected', 'transaction.reversed'),
+            backDated: $backDated,
+            operationsByUser: $byUser->map(fn ($operations): int => (int) $operations)->all(),
+        );
+    }
+
+    /** The entries about new transactions. By the clock of the log, so that amounts and numbers cover exactly the same period. */
+    private static function recorded(?CarbonImmutable $after, ?CarbonImmutable $until): QueryBuilder
+    {
+        return DB::table('audit_logs')->where('audit_logs.entity_type', 'financial_transaction')
+            ->where(fn (QueryBuilder $query) => $query->where('audit_logs.action', 'like', '%.posted')->orWhere('audit_logs.action', 'transaction.reversed'))
+            ->when($after, fn (QueryBuilder $query, $after) => $query->where('audit_logs.created_at', '>', $after))
+            ->when($until, fn (QueryBuilder $query, $until) => $query->where('audit_logs.created_at', '<=', $until));
     }
 
     private function trade(Cow $cow, ?CowGroup $group, ?AllocationSplit $split, PricingOverrides $prices): CowTrade

@@ -45,6 +45,7 @@ class Reception
     {
         if (AccessGate::isPrivate($update) && $update->kind === TelegramUpdate::MESSAGE
             && preg_match('/^\/start\s+(\S{1,64})\s*$/', $update->text(), $m) === 1
+            && StartLink::read($m[1]) === null // a link of a user, passed on
             && ! RateLimiter::tooManyAttempts($this->limiterKey($update), self::WRONG_CODES_PER_HOUR)) {
             return $m[1];
         }

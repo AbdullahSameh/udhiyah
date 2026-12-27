@@ -14,20 +14,21 @@ use Illuminate\Database\Eloquent\Collection;
  */
 final class DuplicateDetector
 {
+    private const array SAME = ['type', 'customer_id', 'farm_id', 'outflow_category', 'amount', 'method', 'occurred_on'];
+
     /** @return Collection<int, FinancialTransaction> */
     public function similarTo(PostingData $data): Collection
     {
         $columns = $data->columns();
-        $same = ['type', 'customer_id', 'farm_id', 'outflow_category', 'amount', 'method', 'occurred_on'];
 
         // The model turns every value into what the column stores.
-        $values = new FinancialTransaction(array_intersect_key($columns, array_flip($same)))->getAttributes();
+        return $this->same(new FinancialTransaction(array_intersect_key($columns, array_flip(self::SAME))));
+    }
 
-        return FinancialTransaction::query()
-            ->where($values)
-            ->whereDoesntHave('reversedBy')
-            ->orderBy('id')
-            ->get();
+    /** @return Collection<int, FinancialTransaction> similar ones that were there when this one was saved */
+    public function before(FinancialTransaction $tx): Collection
+    {
+        return $this->same($tx)->filter(fn (FinancialTransaction $other) => $other->id < $tx->id)->values();
     }
 
     public function assertNone(PostingData $data): void
@@ -36,5 +37,15 @@ final class DuplicateDetector
         if ($similar->isNotEmpty()) {
             throw new PossibleDuplicate(array_values($similar->map(fn (FinancialTransaction $tx) => $tx->reference)->all()));
         }
+    }
+
+    /** @return Collection<int, FinancialTransaction> */
+    private function same(FinancialTransaction $tx): Collection
+    {
+        return FinancialTransaction::query()
+            ->where(array_intersect_key($tx->getAttributes(), array_flip(self::SAME)))
+            ->whereDoesntHave('reversedBy')
+            ->orderBy('id')
+            ->get();
     }
 }

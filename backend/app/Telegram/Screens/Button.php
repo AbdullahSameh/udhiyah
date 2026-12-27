@@ -11,8 +11,23 @@ use App\Telegram\Conversation\DraftAction;
 
 final readonly class Button
 {
-    /** @param string $data codes and ids only, at most 64 bytes */
-    public function __construct(public string $label, public string $data) {}
+    /**
+     * @param  string  $data  codes and ids only, at most 64 bytes
+     * @param  string|null  $url  opens a link instead of pressing something
+     */
+    public function __construct(public string $label, public string $data, public ?string $url = null) {}
+
+    /** Null when there is no address to open. */
+    public static function link(string $label, ?string $url): ?self
+    {
+        return $url === null ? null : new self($label, '', $url);
+    }
+
+    /** @return array{text: string, url?: string, callback_data?: string} */
+    public function toParams(): array
+    {
+        return ['text' => $this->label, ...($this->url === null ? ['callback_data' => $this->data] : ['url' => $this->url])];
+    }
 
     public static function open(string $label, ScreenCode $screen, int $id = 0, int $page = 0): self
     {

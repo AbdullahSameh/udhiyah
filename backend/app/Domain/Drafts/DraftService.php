@@ -9,6 +9,7 @@ use App\Domain\Drafts\Exceptions\DraftNotOpen;
 use App\Domain\Drafts\Exceptions\InvalidAnswer;
 use App\Domain\Drafts\Exceptions\StaleDraft;
 use App\Domain\Finance\Attachment;
+use App\Domain\Finance\ReceiptService;
 use App\Domain\Seasons\Season;
 use App\Domain\Seasons\SeasonStatus;
 use App\Domain\Shared\ActorContext;
@@ -17,6 +18,8 @@ use App\Domain\Shared\Exceptions\SeasonClosed;
 use App\Domain\Shared\Transactions;
 use App\Support\Exceptions\UserFacingException;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 /** Everything that happens to an operation before it is saved. Each change is made on the version the user was looking at (A-39). */
 final readonly class DraftService
@@ -24,7 +27,7 @@ final readonly class DraftService
     /** Its answer is the season of the draft itself. */
     private const string SEASON = 'season';
 
-    public function __construct(private OperationRegistry $operations, private FieldReader $reader, private AuditService $audit) {}
+    public function __construct(private OperationRegistry $operations, private FieldReader $reader, private AuditService $audit, private ReceiptService $receipts) {}
 
     /** @param array<string, mixed> $answers */
     public function open(ActorContext $actor, ?DraftType $type, array $answers = [], ?int $sourceUpdateId = null, ?string $sourceText = null): OperationDraft
@@ -50,6 +53,35 @@ final readonly class DraftService
             $draft->save();
 
             return $draft->refresh();
+        });
+    }
+
+    /** More words for an operation whose kind isn't known yet. */
+    public function addText(ActorContext $actor, OperationDraft $draft, string $text, int $expectedVersion): OperationDraft
+    {
+        return $this->change($actor, $draft, $expectedVersion, function (OperationDraft $draft) use ($text): void {
+            $draft->type === null ?: throw new InvalidAnswer;
+            $draft->source_text = trim("{$draft->source_text}\n{$text}");
+        });
+    }
+
+    /** Deletes something that was never an operation, with its text and its photos. The log keeps only that it happened. */
+    public function discard(ActorContext $actor, OperationDraft $draft, int $expectedVersion): void
+    {
+        $actor->assertActive();
+        Transactions::run(function () use ($actor, $draft, $expectedVersion): void {
+            $draft = OperationDraft::query()->lockForUpdate()->findOrFail($draft->id);
+            if (! $draft->isOpen()) {
+                throw new DraftNotOpen;
+            }
+            if ($draft->version !== $expectedVersion) {
+                throw new StaleDraft;
+            }
+            $files = $draft->attachments;
+            $draft->attachments()->detach();
+            $draft->delete();
+            $files->each(fn (Attachment $file) => $this->receipts->discard($actor, $file));
+            $this->audit->record($actor, 'draft.discarded', 'operation_draft', $draft->id);
         });
     }
 
@@ -175,6 +207,19 @@ final readonly class DraftService
     public function acceptsReceipts(OperationDraft $draft): bool
     {
         return $draft->type === null || $this->operations->for($draft->type)->acceptsReceipts($draft->given());
+    }
+
+    /**
+     * Operations somebody still has to finish, the oldest first. One that was only opened isn't among them.
+     *
+     * @param  (Closure(Builder<OperationDraft>): mixed)|null  $which
+     * @return Collection<int, OperationDraft>
+     */
+    public function unfinished(?Closure $which = null): Collection
+    {
+        return OperationDraft::query()->unfinished()->when($which !== null, $which)->with('createdBy')
+            ->orderBy('created_at')->orderBy('id')->get()
+            ->reject(fn (OperationDraft $draft) => $this->isEmpty($draft))->values();
     }
 
     /** Holds no message, no photo and no answer: all there is was filled in by itself. */

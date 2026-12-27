@@ -8,6 +8,7 @@ use App\Domain\Drafts\DraftField;
 use App\Domain\Drafts\DraftService;
 use App\Domain\Drafts\DraftState;
 use App\Domain\Drafts\DraftType;
+use App\Domain\Drafts\Exceptions\DraftNotOpen;
 use App\Domain\Drafts\Exceptions\InvalidAnswer;
 use App\Domain\Drafts\Exceptions\StaleDraft;
 use App\Domain\Drafts\OperationDraft;
@@ -166,4 +167,21 @@ it('records who cancelled', function () {
     $d = app(DraftService::class)->cancel($me = actor(), $d, $d->version);
     expect($d)->state->toBe(DraftState::Cancelled)->cancelled_by_user_id->toBe($me->user->id)->cancelled_at->not->toBeNull()
         ->and(AuditLog::where('action', 'draft.cancelled')->sole()->draft_id)->toBe($d->id);
+});
+
+it('discards only an open operation in the version that was shown', function () {
+    $d = draft(DraftType::Transfer);
+    $drafts = app(DraftService::class);
+    expect(fn () => $drafts->discard(actor(), $d, 9))->toThrow(StaleDraft::class);
+    $drafts->discard(actor(), $d, $d->version);
+    expect(OperationDraft::count())->toBe(0);
+    $d = $drafts->cancel(actor(), $other = draft(DraftType::Transfer), $other->version);
+    expect(fn () => $drafts->discard(actor(), $d, $d->version))->toThrow(DraftNotOpen::class)->and(OperationDraft::count())->toBe(1);
+});
+
+it('adds words only while the kind is unknown', function () {
+    $drafts = app(DraftService::class);
+    $d = draft(null, text: 'أحمد 5000');
+    expect($drafts->addText(actor(), $d, 'دفع', $d->version)->source_text)->toBe("أحمد 5000\nدفع")
+        ->and(fn () => $drafts->addText(actor(), $t = draft(DraftType::Transfer), 'x', $t->version))->toThrow(InvalidAnswer::class);
 });

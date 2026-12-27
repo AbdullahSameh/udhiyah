@@ -1,4 +1,7 @@
 {
     "Closed group": "Closed",
-    "Open group": "Open"
+    "Open group": "Open",
+    "Team group active": "Working",
+    "Team group paused": "Paused: somebody in it is not a user",
+    "Team group unreachable": "The bot can't reach it"
 }

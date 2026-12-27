@@ -15,9 +15,7 @@ use App\Domain\Drafts\Intake\MessageReader;
 use App\Domain\Drafts\OperationDraft;
 use App\Domain\Farms\Cow;
 use App\Domain\Farms\FarmOrder;
-use App\Domain\Finance\Exceptions\InvalidReceiptFile;
 use App\Domain\Finance\FinancialTransaction;
-use App\Domain\Finance\ReceiptService;
 use App\Domain\Groups\CowGroup;
 use App\Domain\Groups\GroupMember;
 use App\Domain\Reservations\Reservation;
@@ -47,7 +45,6 @@ final readonly class Conversation
         private IntakeService $intake,
         private UserService $users,
         private DraftService $drafts,
-        private ReceiptService $receipts,
     ) {}
 
     /** Null when the button isn't one of ours. */
@@ -66,15 +63,21 @@ final readonly class Conversation
 
     public function say(User $user, string $text, int $updateId): Message
     {
-        $command = preg_match('/^\/(\w+)/', $text, $m) === 1 ? $m[1] : null;
-        if ($command !== null) {
-            return $this->command($user, $command);
+        if (preg_match('/^\/(\w+)(?:@\w+)?(?:\s+(\S+))?/', $text, $m) === 1) {
+            return $this->command($user, $m[1], $m[2] ?? '');
         }
         $session = $this->sessions->of($user);
         $draft = $session?->openDraft();
         $facts = $this->messages->read($text);
 
         if ($session !== null && $draft !== null && $session->awaiting !== null) {
+            // A reference is no file: whoever types one wants to see the record.
+            $record = $this->drafts->field($draft, $session->awaiting)?->kind === FieldKind::File ? $this->findByReference($user, $text) : null;
+            if ($record !== null) {
+                $this->sessions->focus($user, null);
+
+                return $record;
+            }
             if (! $facts->isClearlyNew($this->dialog->isFreeText($draft, $session->awaiting))) {
                 return $this->dialog->type($user, $session, $draft, $text);
             }
@@ -100,24 +103,10 @@ final readonly class Conversation
             ? $facts->isClearlyNew($this->dialog->isFreeText($draft, $session->awaiting))
             : $facts->isOperation();
 
-        $receipt = null;
-        if ($isTooBig && ! $isNew) {
-            return new Message((new InvalidReceiptFile)->userMessage(), [[Button::menu()]]);
-        }
-        $notice = match (true) {
-            $isTooBig => (new InvalidReceiptFile)->userMessage(),
-            $path === null => __('I could not download the photo. Send it again.'),
-            default => null,
-        };
-        if ($path !== null) {
-            try {
-                $receipt = $this->receipts->store($actor, $path);
-            } catch (UserFacingException $e) {
-                $notice = $e->userMessage();
-                if (! $isNew) {
-                    return new Message($notice, [[Button::menu()]]);
-                }
-            }
+        $file = ReceivedFile::take($actor, $path, $isTooBig);
+        [$receipt, $notice] = [$file->attachment, $file->problem];
+        if ($file->isRefused && ! $isNew) {
+            return new Message((string) $notice, [[Button::menu()]]);
         }
         if ($session === null || $draft === null || $isNew || ! $this->drafts->acceptsReceipts($draft)) {
             $read = $this->intake->open($actor, $caption, sourceUpdateId: $updateId, receipt: $receipt, receiptLost: $receipt === null);
@@ -144,16 +133,35 @@ final readonly class Conversation
         return implode("\n", array_filter($notices)) ?: null;
     }
 
-    private function command(User $user, string $command): Message
+    private function command(User $user, string $command, string $argument): Message
     {
         $this->sessions->focus($user, null); // whatever was asked stays in the unfinished operations
+        $opened = $command === 'start' ? $this->follow($user, $argument) : null;
 
-        return $this->screens->show($user, match ($command) {
+        return $opened ?? $this->screens->show($user, match ($command) {
             'language' => ScreenCode::Language,
             'pending' => ScreenCode::Pending,
             'reports' => ScreenCode::Reports,
             default => ScreenCode::Menu,
         });
+    }
+
+    /** What a link of the bot points to. */
+    private function follow(User $user, string $payload): ?Message
+    {
+        $link = StartLink::read($payload);
+        if ($link?->isPending === true) {
+            return $this->screens->show($user, ScreenCode::Pending);
+        }
+        if ($link?->type === null) {
+            return $link?->reference === null ? null : $this->findByReference($user, $link->reference);
+        }
+        $transaction = $link->reference === null ? null : FinancialTransaction::findByReference($link->reference);
+        if ($link->reference !== null && $transaction === null) {
+            return null;
+        }
+
+        return $this->start($user, $link->type, CallbackData::start($link->type, $transaction === null ? '' : 'transaction', $transaction->id ?? ''));
     }
 
     private function language(User $user, string $locale): Message
@@ -174,7 +182,7 @@ final readonly class Conversation
                 if ($open !== null && $open->type === $type && $open->source_text !== null && $open->created_by_user_id === $user->id && $open->created_at->greaterThan(now()->subSeconds(10))) {
                     return $this->dialog->show($user, $open);
                 }
-                $text = $session->data[Sessions::SEARCH] ?? throw new StaleDraft;
+                $text = $session->data[Asked::SEARCH] ?? throw new StaleDraft;
                 $read = $this->intake->open(ActorContext::telegram($user), $text, $type);
 
                 return $this->dialog->show($user, $read->draft, DraftDialog::problems($read->problems));

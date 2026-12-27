@@ -21,6 +21,7 @@ use App\Domain\Pricing\NotFinalizedReason;
 use App\Domain\Reservations\ReservationStatus;
 use App\Domain\Seasons\SeasonPriceField;
 use App\Domain\Seasons\SeasonStatus;
+use App\Domain\Team\TeamGroupStatus;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\ShareFraction;
@@ -228,6 +229,16 @@ final class Show
     public static function accountStatus(FinancialAccount $account): string
     {
         return $account->is_active ? __('In use') : __('Not in use');
+    }
+
+    public static function teamGroupStatus(TeamGroupStatus $status): string
+    {
+        return match ($status) {
+            TeamGroupStatus::Unlinked => __('Not linked'),
+            TeamGroupStatus::Active => __('Team group active'),
+            TeamGroupStatus::Paused => __('Team group paused'),
+            TeamGroupStatus::Unreachable => __('Team group unreachable'),
+        };
     }
 
     public static function userStatus(User $user): string

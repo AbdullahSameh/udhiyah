@@ -37,6 +37,7 @@ class TelegramClient
                 $response->successful() ? 500 : $response->status(),
                 mb_substr((string) $response->json('description'), 0, 200),
                 $response->json('parameters.retry_after'),
+                $response->json('parameters.migrate_to_chat_id'),
             );
         }
 

@@ -30,7 +30,7 @@ final readonly class Message
             'text' => $this->text,
             'link_preview_options' => ['is_disabled' => true],
             ...($this->rows === [] ? [] : ['reply_markup' => ['inline_keyboard' => array_map(
-                fn (array $row) => array_map(fn (Button $b) => ['text' => $b->label, 'callback_data' => $b->data], $row),
+                fn (array $row) => array_map(fn (Button $b) => $b->toParams(), $row),
                 $this->rows,
             )]]),
         ];

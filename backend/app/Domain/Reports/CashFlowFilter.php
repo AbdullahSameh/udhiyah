@@ -23,5 +23,8 @@ final readonly class CashFlowFilter
         public ?PaymentMethod $method = null,
         public ?Customer $customer = null,
         public ?Farm $farm = null,
+        /** When it was recorded, whatever its date is. The first moment isn't included, the last one is. */
+        public ?CarbonImmutable $recordedAfter = null,
+        public ?CarbonImmutable $recordedUntil = null,
     ) {}
 }

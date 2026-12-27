@@ -70,6 +70,32 @@ final readonly class AnswerReader
         };
     }
 
+    /** True when the whole text is one answer of this kind and nothing else: in the group people also talk (A-43). */
+    public function isOnly(FieldKind $kind, string $text): bool
+    {
+        $facts = $this->messages->read($text);
+        $isBare = $facts->phones === [] && $facts->name === null && ! $facts->saysPaid && ! $facts->saysBooked && ! $facts->isUnclear && ! $facts->isQuestion && ! $facts->hasUnreadAmount
+            && count((array) preg_split('/\s+/u', trim($text))) <= 2;
+
+        return match ($kind) {
+            FieldKind::Customer, FieldKind::Phone => PhoneNormalizer::normalize($text)->isValid(),
+            FieldKind::Money, FieldKind::MoneyOrZero => $this->messages->isOnlyAmount($text),
+            FieldKind::Share => $isBare && $facts->share !== null && $facts->amounts === [] && $facts->method === null,
+            FieldKind::Method => $isBare && $facts->method !== null && $facts->amounts === [] && $facts->share === null,
+            FieldKind::Date => self::isDate($text),
+            default => false,
+        };
+    }
+
+    private static function isDate(string $text): bool
+    {
+        try {
+            return DateReader::read($text, BusinessDate::today(), false) !== '';
+        } catch (InvalidValue) {
+            return false;
+        }
+    }
+
     /** A record that is typed while an amount is split over several. */
     public function typedTarget(DraftField $field, string $text, Answers $given): Typed
     {

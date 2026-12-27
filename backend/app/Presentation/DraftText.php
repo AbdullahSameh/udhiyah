@@ -115,6 +115,18 @@ final class DraftText
         return $parts === [] ? ($draft->source_text === null ? null : mb_strimwidth($draft->source_text, 0, 40, '…')) : implode(', ', $parts);
     }
 
+    /** For the team group: never a phone number or what someone wrote. */
+    public static function nameAndAmount(OperationDraft $draft): ?string
+    {
+        $given = $draft->given();
+        $customer = $given->customer('payer') ?? $given->customer('customer');
+        $name = $customer === null ? null : ($customer->name ?? Customer::query()->find($customer->id)?->name);
+        $amount = $given->int('amount');
+        $parts = array_filter([$name, $amount === null ? null : Show::money(Money::fromPiasters($amount))]);
+
+        return $parts === [] ? null : implode(', ', $parts);
+    }
+
     public static function state(DraftState $state): string
     {
         return match ($state) {
