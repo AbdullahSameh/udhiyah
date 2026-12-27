@@ -110,6 +110,15 @@ dc logs web >"$WORK/web.log" 2>&1
 grep -q 'GET /admin ' "$WORK/web.log" || fail "no log of web"
 grep -q 'telegram/webhook' "$WORK/web.log" && fail "web logs the webhook address: $(grep -m1 telegram/webhook "$WORK/web.log" | cut -c1-90)"
 
+step "workers finish by themselves when they are stopped"
+dc exec -T scheduler php artisan schedule:interrupt >/dev/null
+for service in horizon scheduler; do
+    id=$(dc ps -q $service)
+    dc stop --timeout 20 $service >/dev/null 2>&1
+    [ "$(docker inspect -f '{{.State.ExitCode}}' "$id")" != 137 ] || fail "$service had to be killed"
+done
+start
+
 step "files are shared and survive a restart"
 dc exec -T horizon sh -c 'echo kept > storage/app/private/smoke.txt'
 [ "$(dc exec -T app cat storage/app/private/smoke.txt)" = kept ] || fail "app can't read what horizon wrote"

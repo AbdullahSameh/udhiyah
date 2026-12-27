@@ -74,12 +74,15 @@ services:
   horizon:
     <<: *php
     command: php artisan horizon
+    stop_signal: SIGTERM # the PHP image asks for SIGQUIT, which only php-fpm understands
     stop_grace_period: 90s # longer than its longest job
     mem_limit: 768m
 
   scheduler:
     <<: *php
     command: php artisan schedule:work
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
     mem_limit: 256m
 
   # Run by hand or by release.sh, as the owner of the tables.
