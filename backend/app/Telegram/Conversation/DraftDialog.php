@@ -52,6 +52,13 @@ final readonly class DraftDialog
             return $notice === null ? $this->wizard->kinds($draft) : $this->wizard->kinds($draft)->above($notice);
         }
         $field = $this->drafts->missing($draft)[0] ?? null;
+        // "Why?" comes after what is wrong: asked first, the right amount gets written as the reason and nothing is corrected.
+        if (($field === null || $field->kind === FieldKind::Reason) && $this->drafts->correctsNothing($draft)) {
+            $this->sessions->expect($user, $draft, 'amount');
+            $question = $this->wizard->whatIsWrong($draft);
+
+            return $notice === null ? $question : $question->above($notice);
+        }
         if ($field !== null) {
             return $this->ask($user, $draft, $field, notice: $notice);
         }
@@ -83,7 +90,7 @@ final readonly class DraftDialog
                 : $this->start($user, DraftType::CustomerAddPhone, ['customer' => $this->card->customer($draft)?->id, 'phone' => $phone]);
         }
         if ($press->version !== $draft->version) {
-            return $this->show($user, $draft, __('This message is old. This is how the operation looks now.'));
+            return $this->again($user, $draft, __('This message is old. This is how the operation looks now.'));
         }
 
         try {
@@ -112,10 +119,26 @@ final readonly class DraftDialog
                 ? $this->ask($user, $draft, $field, search: $typed->search)
                 : $this->show($user, $this->drafts->answer(ActorContext::telegram($user), $draft, [$field->name => $typed->value], $draft->version));
         } catch (UserFacingException $e) {
-            return $split === null
-                ? $this->ask($user, $draft, $field, notice: $e->userMessage())
-                : $this->showSplit($user, $draft, $field, $split)->above($e->userMessage());
+            return match (true) {
+                $split !== null => $this->showSplit($user, $draft, $field, $split)->above($e->userMessage()),
+                $this->drafts->correctsNothing($draft) => $this->show($user, $draft, $e->userMessage()),
+                default => $this->ask($user, $draft, $field, notice: $e->userMessage()),
+            };
         }
+    }
+
+    /** What is asked now stays asked: its answer may be typed next. */
+    private function again(User $user, OperationDraft $draft, string $notice): Message
+    {
+        $session = $this->sessions->of($user);
+        $isAsked = $session !== null && $session->isAbout($draft) && $session->awaiting !== null && ($session->data[Asked::VERSION] ?? null) === $draft->version;
+        $field = $isAsked ? $this->drafts->field($draft, (string) $session->awaiting) : null;
+        if ($field === null || ($field->name === 'amount' && $this->drafts->correctsNothing($draft))) {
+            return $this->show($user, $draft, $notice);
+        }
+        [$split, $search] = [$session->data[Asked::SPLIT] ?? null, $session->data[Asked::SEARCH] ?? null];
+
+        return $split === null ? $this->ask($user, $draft, $field, search: $search, notice: $notice) : $this->showSplit($user, $draft, $field, $split, 0, $search)->above($notice);
     }
 
     public function ask(User $user, OperationDraft $draft, DraftField $field, int $page = 0, ?string $search = null, ?string $notice = null): Message

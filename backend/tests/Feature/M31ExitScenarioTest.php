@@ -93,10 +93,8 @@ it('works through a day in the team group', function () {
     $wrong = $newest();
     $later();
     says($sister, "/start n-correction-{$wrong->reference}");
-    says($sister, 'خطأ في الكتابة');
-    taps($sister, 'تعديل');
-    taps($sister, 'المبلغ');
     says($sister, '2000');
+    says($sister, 'خطأ في الكتابة');
     taps($sister, 'تأكيد');
     $later();
     expect($wrong->refresh()->correctedBy?->amount->piasters)->toBe(200_000)->and(groupText())->toContain('20,000')->toContain('2,000')->toContain('منى');

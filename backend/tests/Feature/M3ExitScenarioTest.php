@@ -184,7 +184,7 @@ final class ByTelegram implements SeasonHands
 
     public function correct(FinancialTransaction $tx, string $amount): void
     {
-        $this->do($tx->reference, '*تصحيح معاملة', 'المزرعة ردت 900', '*تعديل', '*المبلغ', $amount);
+        $this->do($tx->reference, '*تصحيح معاملة', '*المبلغ', $amount, 'المزرعة ردت 900');
     }
 
     public function spend(string $category, string $amount, string $purpose): void

@@ -15,6 +15,7 @@ use App\Domain\Drafts\FieldKind;
 use App\Domain\Drafts\OperationDraft;
 use App\Domain\Farms\FarmInstallment;
 use App\Domain\Farms\FarmOrder;
+use App\Domain\Finance\FinancialTransaction;
 use App\Domain\Finance\OutflowCategory;
 use App\Domain\Finance\PaymentMethod;
 use App\Domain\Shared\BusinessDate;
@@ -58,6 +59,20 @@ final readonly class Wizard
         return new Message(implode("\n\n", array_filter([$draft->source_text === null ? null : "\u{201C}{$draft->source_text}\u{201D}", __('What kind of operation is this?')])), [
             ...Rows::of(array_map(fn (DraftType $type) => Button::draft(DraftText::type($type), DraftAction::Kind, $draft, $type->value), self::KINDS)),
             Rows::of([$draft->type === null ? null : Button::draft(__('Back'), DraftAction::View, $draft), Button::draft(__('Cancel'), DraftAction::Cancel, $draft)])[0],
+        ]);
+    }
+
+    /** The first question of a correction. An amount that is typed is the right one. */
+    public function whatIsWrong(OperationDraft $draft): Message
+    {
+        $fields = array_values(array_filter($this->drafts->fieldsOf($draft), fn (DraftField $f) => ! in_array($f->kind, [FieldKind::Transaction, FieldKind::Reason], true)));
+        $transaction = $draft->given()->record('transaction', FinancialTransaction::class);
+
+        return new Message(implode("\n\n", array_filter([
+            DraftText::type($draft->type), $transaction === null ? null : DraftText::choice($transaction), __('What is wrong? Write the right amount, or choose what to correct.'),
+        ])), [
+            ...Rows::of(array_map(fn (DraftField $f) => Button::draft(DraftText::label($draft->type, $f->name), DraftAction::Ask, $draft, $f->name), $fields)),
+            [Button::draft(__('Cancel'), DraftAction::Cancel, $draft)],
         ]);
     }
 
@@ -201,7 +216,7 @@ final readonly class Wizard
     private function footer(OperationDraft $draft, DraftField $field, Answers $given): array
     {
         $answer = fn (string $label, string $value): Button => Button::draft($label, DraftAction::Answer, $draft, "{$field->name}:{$value}");
-        $isEditing = $this->drafts->missing($draft) === [];
+        $isEditing = $this->drafts->missing($draft) === [] || $this->drafts->correctsNothing($draft);
 
         return Rows::of([
             $field->option('clearable') === true ? $answer(__('Remove the value'), AnswerReader::CLEAR) : null,

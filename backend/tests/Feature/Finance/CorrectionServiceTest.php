@@ -12,6 +12,7 @@ use App\Domain\Finance\Exceptions\AlreadyReversed;
 use App\Domain\Finance\Exceptions\CannotReverseReversal;
 use App\Domain\Finance\Exceptions\CorrectionTypeMismatch;
 use App\Domain\Finance\Exceptions\MoneyAlreadyUsed;
+use App\Domain\Finance\Exceptions\NothingToCorrect;
 use App\Domain\Finance\Exceptions\OperationKeyReused;
 use App\Domain\Finance\FarmPaymentData;
 use App\Domain\Finance\FinancialTransaction;
@@ -172,6 +173,20 @@ it('refuses what makes no sense', function () {
 
     app(SeasonService::class)->close(actor(), $s, 'انتهى');
     expect(fn () => reverseTx($other))->toThrow(SeasonClosed::class)->and($correct($other, $payment))->toThrow(SeasonClosed::class);
+});
+
+it('refuses a correction that changes nothing', function () {
+    $s = season();
+    $r = reservation($s, customer());
+    $tx = pay($r->customer, $s, '3000', [[$r, '1000']]);
+    $refund = refund($r, '100');
+    $correct = fn (FinancialTransaction $tx, $data) => fn () => app(CorrectionService::class)->correct(actor(), $tx, $data, 'المبلغ 5000', (string) Str::uuid());
+
+    expect($correct($tx, new CustomerPaymentData($s, $r->customer, move('3000'), lines([[$r, '1000']]))))->toThrow(NothingToCorrect::class)
+        ->and($correct($refund, RefundData::forReservation($r, move('100'), $refund->reason)))->toThrow(NothingToCorrect::class)
+        ->and(FinancialTransaction::count())->toBe(2);
+    // The same money for something else is a correction.
+    expect($correct($tx, new CustomerPaymentData($s, $r->customer, move('3000'), lines([[$r, '3000']])))()->correction_of_tx_id)->toBe($tx->id);
 });
 
 it('reverses or corrects once for a repeated key', function () {
